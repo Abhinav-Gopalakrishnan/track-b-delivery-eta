@@ -22,6 +22,7 @@ ORDER_INDEXES = [
     "idx_orders_restaurant_ts",
     "idx_orders_zone_ts",
     "brin_orders_ts",
+    "idx_orders_late_zone_ts",
 ]
 
 AT = "2025-12-20 20:00:00"
@@ -67,6 +68,18 @@ QUERIES = [
     },
 ]
 
+# Added by the kickoff data-layer change (db/migrations/001_promised_eta.sql).
+MIGRATION_QUERY = {
+    "id": "Q5",
+    "name": "Late orders by zone, last week of December (new query pattern)",
+    "index": "idx_orders_late_zone_ts",
+    "sql": """SELECT zone, count(*), avg(delivery_min - promised_min) FROM orders
+              WHERE delivery_min > promised_min + 10
+                AND order_ts >= %(start)s AND order_ts < %(end)s
+              GROUP BY zone""",
+    "params": {"start": "2025-12-24", "end": "2025-12-31"},
+}
+
 PARTITION_QUERY = {
     "id": "P1",
     "name": "Festival-season query on the month-partitioned table",
@@ -101,10 +114,18 @@ def _top_scan(plan: str) -> str:
     return "other"
 
 
+def _has_promised_column(conn) -> bool:
+    cur = conn.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_name = 'orders' AND column_name = 'promised_min'"
+    )
+    return cur.fetchone() is not None
+
+
 def collect() -> dict:
     results = []
     with connect() as conn:
-        for q in QUERIES:
+        queries = QUERIES + ([MIGRATION_QUERY] if _has_promised_column(conn) else [])
+        for q in queries:
             # ClientCursor: EXPLAIN cannot take server-side parameters; values are still
             # escaped by the driver, never pasted into the string by hand.
             with psycopg.ClientCursor(conn) as cur:
@@ -197,7 +218,7 @@ def write_report(data: dict) -> None:
             f"### {r['id']} {r['name']}",
             "",
             "```sql",
-            " ".join(QUERIES[[q["id"] for q in QUERIES].index(r["id"])]["sql"].split()),
+            " ".join(ALL_QUERIES[r["id"]]["sql"].split()),
             "```",
             "",
             "<details><summary>Before</summary>",
@@ -215,6 +236,9 @@ def write_report(data: dict) -> None:
             "</details>",
         ]
     (ROOT / "docs" / "query_plans.md").write_text("\n".join(lines) + "\n")
+
+
+ALL_QUERIES = {q["id"]: q for q in [*QUERIES, MIGRATION_QUERY]}
 
 
 def main() -> None:
