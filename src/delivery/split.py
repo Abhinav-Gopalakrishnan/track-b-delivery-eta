@@ -17,12 +17,11 @@ import json
 
 import pandas as pd
 
-from delivery.config import ROOT, settings
+from delivery.config import settings
 from delivery.logs import get_logger
 
 log = get_logger(__name__)
 
-MANIFEST = ROOT / "split_manifest.json"
 MIN_TEST_SHARE = 0.15
 
 
@@ -49,9 +48,9 @@ def hash_test_ids(ids: pd.Series) -> str:
 
 
 def load_manifest() -> dict:
-    if not MANIFEST.exists():
-        raise FileNotFoundError(MANIFEST)
-    return json.loads(MANIFEST.read_text())
+    if not settings.split_manifest.exists():
+        raise FileNotFoundError(settings.split_manifest)
+    return json.loads(settings.split_manifest.read_text())
 
 
 def main() -> None:
@@ -80,7 +79,7 @@ def main() -> None:
         "test_share": round(share, 4),
         "test_ids_sha256": hash_test_ids(test["order_id"]),
     }
-    MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n")
+    settings.split_manifest.write_text(json.dumps(manifest, indent=2) + "\n")
     log.info("split %s at %s / %s: %s, holdout share %.1f%%", settings.split_mode, valid_start,
              test_start, counts, share * 100)
 

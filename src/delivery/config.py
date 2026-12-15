@@ -36,6 +36,11 @@ class Settings:
         default_factory=lambda: Path(_env("DATASET", str(ROOT / "datasets" / "synthetic.json")))
     )
 
+    # Where split.py records the split (committed for the main run; rehearsals use a temp file).
+    split_manifest: Path = field(
+        default_factory=lambda: Path(_env("SPLIT_MANIFEST", str(ROOT / "split_manifest.json")))
+    )
+
     # Time-based split. SPLIT_MODE=fixed uses the dates below; SPLIT_MODE=auto puts the
     # last 30% of orders (by time) into validation + holdout, 15% each. split.py writes the
     # dates it used to split_manifest.json, and every later step reads them from there.
