@@ -28,7 +28,10 @@
 
 **Data layer**
 - Partitioning is shown on a copy (`orders_by_month`), not used by the main pipeline.
-- The B-tree indexes (~59 MB) are larger than the table (48 MB) and slow down inserts.
+- The covering B-tree indexes (~88 MB) are larger than the table (58 MB) and slow down inserts.
+- The kickoff backfill was a one-time UPDATE of 98,000 rows; it grew the table and made the
+  BRIN index less selective (898 → 1,422 pages for the festival query). A `VACUUM FULL` or a
+  reload would undo that; in production the column is filled at insert time instead.
 - Query timings in `query_plans.md` come from one laptop with a warm cache. The scan types
   and pages read are the reliable evidence, not the milliseconds.
 
