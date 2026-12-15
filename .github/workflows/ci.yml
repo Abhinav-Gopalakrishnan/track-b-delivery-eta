@@ -1,0 +1,44 @@
+name: ci
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: delivery
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/delivery
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check src tests
+      - name: Tests (including SQL leakage tests against PostgreSQL)
+        run: pytest
+      - name: End-to-end pipeline on a small dataset
+        env:
+          N_ORDERS: "30000"
+          N_TRIALS: "2"
+          DATA_DIR: /tmp/ci/data
+          MODEL_DIR: /tmp/ci/models
+          REPORTS_DIR: /tmp/ci/reports
+          PREDICTIONS_DIR: /tmp/ci/predictions
+        run: |
+          python -m delivery.cli data
+          python -m delivery.cli db
+          python -m delivery.cli train
+          python -m delivery.cli evaluate
+          python -m delivery.cli score
