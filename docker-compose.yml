@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-delivery}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-delivery}"]
+      interval: 3s
+      retries: 20
+
+  # One-shot: generates data, loads the DB, trains, evaluates, writes reports. Skips if a
+  # model already exists (delete ./models to force a rebuild).
+  pipeline:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    command: >
+      sh -c "test -f /app/models/model.txt && echo 'model exists, skipping pipeline'
+             || python -m delivery.cli all"
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-delivery}
+      SEED: ${SEED:-42}
+      N_ORDERS: ${N_ORDERS:-500000}
+      N_TRIALS: ${N_TRIALS:-10}
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - ./reports:/app/reports
+      - ./predictions:/app/predictions
+      - ./docs:/app/docs
+      - ./split_manifest.json:/app/split_manifest.json
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-delivery}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./models:/app/models:ro
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
