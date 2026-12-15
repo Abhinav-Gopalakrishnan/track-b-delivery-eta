@@ -17,11 +17,10 @@ def mig_conn():
     conn = psycopg.connect(settings.database_url, autocommit=True)
     conn.execute("DROP SCHEMA IF EXISTS mig_test CASCADE; CREATE SCHEMA mig_test; SET search_path TO mig_test")
     conn.execute((SQL_DIR / "schema.sql").read_text())
-    conn.execute("INSERT INTO zones VALUES ('central', 1.0)")
-    conn.execute("INSERT INTO restaurants VALUES (1, 'central')")
-    conn.execute("INSERT INTO riders VALUES (1, 'central', 'scooter')")
+    conn.execute("INSERT INTO zones VALUES ('central')")
     conn.execute(
-        "INSERT INTO orders VALUES (1, '2025-12-24 20:00', 1, 1, 'central', 3.0, 15, 'sunny', 'low', 4.5, 0, 55.0)"
+        """INSERT INTO orders (order_id, order_ts, rider_id, restaurant_id, zone, distance_km, delivery_min)
+           VALUES (1, '2025-12-24 20:00', 1, 1, 'central', 3.0, 55.0)"""
     )
     yield conn
     conn.execute("DROP SCHEMA IF EXISTS mig_test CASCADE")

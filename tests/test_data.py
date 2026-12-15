@@ -68,7 +68,8 @@ def test_split_is_strictly_time_ordered():
         "2025-08-31 23:59:59", f"{settings.valid_start} 00:00:00", "2025-10-31 23:59:59",
         f"{settings.test_start} 00:00:00", "2025-12-31 00:00:00",
     ]))
-    assert assign_split(ts).tolist() == ["train", "valid", "valid", "test", "test"]
+    assert assign_split(ts, settings.valid_start, settings.test_start).tolist() == [
+        "train", "valid", "valid", "test", "test"]
 
 
 def test_hash_of_test_ids_is_order_independent():

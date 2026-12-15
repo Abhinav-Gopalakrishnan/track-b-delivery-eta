@@ -19,43 +19,36 @@ os.environ["REPORTS_DIR"] = str(_TMP / "reports")
 os.environ["PREDICTIONS_DIR"] = str(_TMP / "predictions")
 
 import lightgbm as lgb  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
 import psycopg  # noqa: E402
 import pytest  # noqa: E402
 
 from delivery.clean import clean_orders  # noqa: E402
 from delivery.config import CATEGORICAL, FEATURES, HISTORY_FEATURES, settings  # noqa: E402
-from delivery.features import distance_band, time_features, to_model_frame  # noqa: E402
+from delivery.features import learn_categories, order_time_features, to_model_frame  # noqa: E402
 from delivery.generate import generate  # noqa: E402
-
-
-def _python_features(orders: pd.DataFrame, riders: pd.DataFrame) -> pd.DataFrame:
-    df = orders.merge(riders[["rider_id"]], on="rider_id")
-    ts = pd.to_datetime(df["order_ts"])
-    tf = pd.DataFrame([time_features(t) for t in ts], index=df.index)
-    df = pd.concat([df, tf], axis=1)
-    df["distance_band"] = df["distance_km"].map(distance_band)
-    for col in HISTORY_FEATURES:
-        df[col] = np.nan
-    return df
 
 
 @pytest.fixture(scope="session")
 def tiny_model() -> Path:
     frames = generate(n_orders=6000, seed=1)
     clean, _ = clean_orders(frames["orders"])
-    df = _python_features(clean, frames["riders"])
-    booster = lgb.train(
-        {"objective": "regression", "verbose": -1, "seed": 1},
-        lgb.Dataset(to_model_frame(df), df["delivery_min"], categorical_feature=CATEGORICAL),
-        num_boost_round=60,
-    )
+    df = order_time_features(clean)
+    df["is_festival"] = 0.0
+    categories = learn_categories(df)
+    x = to_model_frame(df, categories)
+    params = {"objective": "regression", "verbose": -1, "seed": 1}
+    booster = lgb.train(params, lgb.Dataset(x, df["delivery_min"], categorical_feature=CATEGORICAL),
+                        num_boost_round=60)
     settings.model_dir.mkdir(parents=True, exist_ok=True)
     booster.save_model(str(settings.model_dir / "model.txt"))
+    for name, alpha in {"p10": 0.1, "p90": 0.9}.items():
+        lgb.train({**params, "objective": "quantile", "alpha": alpha},
+                  lgb.Dataset(x, df["delivery_min"], categorical_feature=CATEGORICAL),
+                  num_boost_round=30).save_model(str(settings.model_dir / f"model_{name}.txt"))
     meta = {
         "model_version": "test-tiny",
         "features": FEATURES,
+        "categories": categories,
         "naive_median_min": float(df["delivery_min"].median()),
         "fallback_values": {c: 1.0 for c in HISTORY_FEATURES},
     }

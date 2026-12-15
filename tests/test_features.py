@@ -10,7 +10,7 @@ import pytest
 from conftest import requires_db
 from delivery.config import FEATURES, settings
 from delivery.db import SQL_DIR
-from delivery.features import distance_band, time_features, to_model_frame
+from delivery.features import distance_band, learn_categories, time_features, to_model_frame
 from delivery.train import load_period
 
 
@@ -26,17 +26,27 @@ def test_time_features_saturday_dinner():
     assert f == {"hour": 20, "dow": 5, "is_weekend": 1, "is_peak": 1}
 
 
-def test_model_frame_uses_fixed_categories_and_maps_unknown_to_missing():
+CATS = {"weather": ["rainy", "sunny"], "traffic": ["high", "jam", "low"], "vehicle_type": ["scooter"],
+        "zone": ["central"], "distance_band": ["0-2km", "2-4km", "4-7km", "7km+"]}
+
+
+def test_learned_categories_are_sorted_and_keep_fixed_distance_bands():
+    df = pd.DataFrame({"weather": ["sunny", "rainy", None], "traffic": ["low", "jam", "high"],
+                       "vehicle_type": ["scooter"] * 3, "zone": ["central"] * 3, "distance_band": ["0-2km"] * 3})
+    assert learn_categories(df) == CATS
+
+
+def test_model_frame_uses_given_categories_and_maps_unknown_to_missing():
     row = {c: 1.0 for c in FEATURES}
     row.update(weather="hail", traffic="jam", vehicle_type="scooter", zone="central", distance_band="2-4km")
-    frame = to_model_frame(pd.DataFrame([row]))
-    assert list(frame["traffic"].cat.categories) == ["low", "medium", "high", "jam"]
+    frame = to_model_frame(pd.DataFrame([row]), CATS)
+    assert list(frame["traffic"].cat.categories) == ["high", "jam", "low"]
     assert pd.isna(frame.loc[0, "weather"])
 
 
 def test_model_frame_rejects_missing_columns():
     with pytest.raises(ValueError, match="missing feature columns"):
-        to_model_frame(pd.DataFrame([{"distance_km": 1.0}]))
+        to_model_frame(pd.DataFrame([{"distance_km": 1.0}]), CATS)
 
 
 def test_training_loader_refuses_the_sealed_test_window():
@@ -59,14 +69,15 @@ ORDERS = [
 def _build(conn: psycopg.Connection, last_delivery: float) -> pd.DataFrame:
     conn.execute("DROP SCHEMA IF EXISTS fx_test CASCADE; CREATE SCHEMA fx_test; SET search_path TO fx_test")
     conn.execute((SQL_DIR / "schema.sql").read_text())
-    conn.execute("INSERT INTO zones VALUES ('central', 1.0)")
-    conn.execute("INSERT INTO restaurants VALUES (1, 'central')")
-    conn.execute("INSERT INTO riders VALUES (1, 'central', 'scooter'), (2, 'central', 'bicycle')")
+    conn.execute("INSERT INTO zones VALUES ('central')")
     for oid, ts, rider, zone, prep, delivery in ORDERS:
         if oid == 3:
             delivery = last_delivery
         conn.execute(
-            "INSERT INTO orders VALUES (%s, %s, 1, %s, %s, 3.0, %s, 'sunny', 'low', 4.5, 0, %s)",
+            """INSERT INTO orders (order_id, order_ts, rider_id, restaurant_id, zone, distance_km, prep_time_min,
+                                   weather, traffic, rider_rating, active_orders, vehicle_type, is_festival,
+                                   delivery_min)
+               VALUES (%s, %s, %s, 1, %s, 3.0, %s, 'sunny', 'low', 4.5, 0, 'scooter', 0, %s)""",
             (oid, ts, rider, zone, prep, delivery),
         )
     conn.execute((SQL_DIR / "features.sql").read_text())
@@ -96,7 +107,7 @@ def test_rider_history_uses_only_earlier_orders(fx_conn):
 def test_changing_an_outcome_never_changes_its_own_or_earlier_features(fx_conn):
     a = _build(fx_conn, last_delivery=50.0)
     b = _build(fx_conn, last_delivery=200.0)
-    history_cols = ["rider_avg_delivery_prev20", "restaurant_avg_delivery_prev50"]
+    history_cols = ["rider_avg_delivery_prev20", "restaurant_avg_delivery_prev50", "zone_avg_delivery_2_4h_ago"]
     # Order 3 is the last order of rider 1; order 5 (later, restaurant 1) may change.
     pd.testing.assert_frame_equal(a.loc[[1, 2, 3, 4], history_cols], b.loc[[1, 2, 3, 4], history_cols])
     assert a.loc[5, "restaurant_avg_delivery_prev50"] != b.loc[5, "restaurant_avg_delivery_prev50"]
@@ -109,6 +120,14 @@ def test_zone_window_counts_previous_hour_excluding_current(fx_conn):
     assert f.loc[3, "zone_orders_last_hour"] == 3  # orders 1, 2, 4 are within the hour before 12:50
     assert f.loc[3, "zone_avg_prep_last_hour"] == pytest.approx(np.mean([10, 20, 12]))
     assert f.loc[5, "zone_orders_last_hour"] == 0  # nothing between 13:00 and 14:00
+    assert f.loc[3, "city_orders_last_hour"] == 3
+
+
+@requires_db
+def test_recent_zone_delay_only_uses_orders_placed_2_to_4_hours_earlier(fx_conn):
+    f = _build(fx_conn, last_delivery=50.0)
+    assert pd.isna(f.loc[3, "zone_avg_delivery_2_4h_ago"])  # nothing placed 08:50-10:50
+    assert f.loc[5, "zone_avg_delivery_2_4h_ago"] == pytest.approx(30.0)  # only order 1 (12:00)
 
 
 @requires_db
