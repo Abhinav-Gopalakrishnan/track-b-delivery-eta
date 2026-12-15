@@ -28,12 +28,12 @@ evaluate, explain, query plans), then serves the API on http://localhost:8000. I
 ```bash
 make db-up                        # or use your own PostgreSQL and set DATABASE_URL
 export $(grep -v '^#' .env | xargs)
-make all                          # data -> db -> train -> evaluate -> explain -> plans
+make all                          # data -> db -> train -> evaluate -> migrate -> explain -> plans
 make serve                        # API on :8000
 ```
 
-Individual steps: `make data`, `make db`, `make train`, `make evaluate`, `make explain`,
-`make plans`. Each step reads the previous step's output, so run them in that order.
+Individual steps: `make data`, `make db`, `make train`, `make evaluate`, `make migrate`,
+`make explain`, `make plans`. Each step reads the previous step's output, so run them in that order.
 
 **Faster run for a quick check:** `N_ORDERS=30000 N_TRIALS=2 make all` (under a minute).
 Do not commit results from a reduced run.
@@ -41,11 +41,11 @@ Do not commit results from a reduced run.
 ## Test
 
 ```bash
-make test          # 37 tests: data, cleaning, split, SQL leakage, train/serve parity, API
+make test          # 40 tests: data, cleaning, split, SQL leakage, train/serve parity, migration, API
 make lint
 ```
 
-The SQL tests create and drop a temporary schema `fx_test`; they are skipped if PostgreSQL is
+The SQL tests create and drop temporary schemas (`fx_test`, `mig_test`); they are skipped if PostgreSQL is
 not reachable. API tests train a tiny model in a temp folder and never touch `models/`.
 
 ## Score the committed predictions (what judges run)
