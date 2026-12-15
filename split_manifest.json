@@ -1,7 +1,8 @@
 {
+  "dataset": "synthetic.json",
   "seed": 42,
-  "n_orders_requested": 500000,
-  "rule": "time-based: train < valid_start <= valid < test_start <= test",
+  "split_mode": "fixed",
+  "rule": "time-based: train < valid_start <= valid < test_start <= holdout",
   "valid_start": "2025-09-01",
   "test_start": "2025-11-01",
   "counts": {

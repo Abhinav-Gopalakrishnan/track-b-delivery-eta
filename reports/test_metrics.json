@@ -1,13 +1,18 @@
 {
   "n": 98062,
-  "mae": 3.988,
+  "mae": 3.908,
   "naive_baseline_mae": 12.081,
-  "median_abs_error": 3.08,
-  "p90_abs_error": 7.94,
-  "share_within_5_min": 0.719,
-  "share_late_by_10_plus": 0.029,
-  "mean_error_signed": 0.426,
-  "worst_200_mean_under_prediction_min": 55.28,
+  "median_abs_error": 2.99,
+  "p90_abs_error": 7.79,
+  "share_within_5_min": 0.7307,
+  "share_within_10_min": 0.9536,
+  "share_late_by_10_plus": 0.0306,
+  "mean_error_signed": 0.127,
+  "range_p10_p90_coverage": 0.7961,
+  "range_mean_width_min": 11.77,
+  "worst_200_mean_under_prediction_min": 55.5,
   "worst_200_share_under_predicted": 1.0,
-  "model_version": "lgbm-ae705db226"
+  "share_off_by_15_plus": 0.0148,
+  "cold_start_mae": 3.909,
+  "model_version": "lgbm-c3a5cc250c"
 }

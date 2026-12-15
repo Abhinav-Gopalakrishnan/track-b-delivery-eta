@@ -1,0 +1,42 @@
+{
+  "params_from": "lgbm-c3a5cc250c",
+  "rounds": 242,
+  "festival_rows_in_validation": 36975,
+  "results": [
+    {
+      "features": "order only (no SQL history, no festival flag)",
+      "n_features": 13,
+      "valid_mae": 4.177,
+      "festival_mae": 4.868,
+      "normal_mae": 3.746
+    },
+    {
+      "features": "+ rider/restaurant/zone history (v1 model)",
+      "n_features": 18,
+      "valid_mae": 4.122,
+      "festival_mae": 4.722,
+      "normal_mae": 3.747
+    },
+    {
+      "features": "+ festival flag",
+      "n_features": 19,
+      "valid_mae": 4.122,
+      "festival_mae": 4.722,
+      "normal_mae": 3.747
+    },
+    {
+      "features": "+ recent conditions (city load, zone delay 2-4h ago)",
+      "n_features": 20,
+      "valid_mae": 4.12,
+      "festival_mae": 4.703,
+      "normal_mae": 3.756
+    },
+    {
+      "features": "all features",
+      "n_features": 21,
+      "valid_mae": 4.12,
+      "festival_mae": 4.703,
+      "normal_mae": 3.756
+    }
+  ]
+}
