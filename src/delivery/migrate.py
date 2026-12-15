@@ -39,12 +39,16 @@ def backfill_promised() -> int:
         copy_frame(conn, "promised", preds[["order_id", "promised_min"]])
         cur = conn.execute(
             """UPDATE orders o SET promised_min = p.promised_min
-               FROM promised p WHERE o.order_id = p.order_id"""
+               FROM promised p
+               WHERE o.order_id = p.order_id
+                 AND o.promised_min IS DISTINCT FROM p.promised_min"""
         )
         updated = cur.rowcount
         conn.commit()
+    # An UPDATE leaves old row versions behind; VACUUM clears them and refreshes the
+    # visibility map so index-only scans stay index-only.
     with connect(autocommit=True) as conn:
-        conn.execute("ANALYZE orders")
+        conn.execute("VACUUM ANALYZE orders")
     log.info("backfilled promised_min on %d orders", updated)
     return updated
 
