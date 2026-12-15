@@ -2,6 +2,13 @@
 
 **Team 25 · Track B: Food Delivery Time Prediction · DeliveryETA Predictor**
 
+[![ci](https://github.com/Abhinav-Gopalakrishnan/track-b-delivery-eta/actions/workflows/ci.yml/badge.svg)](https://github.com/Abhinav-Gopalakrishnan/track-b-delivery-eta/actions/workflows/ci.yml)
+
+| Team 25 | Members |
+|---|---|
+| Team size | 3 |
+| Names | Aakash Raj V, Pullela Surarchitha, Abhinav G |
+
 **Deployed URL:** _not deployed yet (add the link here if you deploy; see docs/runbook.md)_
 
 Predicts how many minutes a food order will take to reach the customer, gives a likely
@@ -162,8 +169,12 @@ no API auth; Docker path not run in the build environment. Full list:
 
 ## Who built what
 
-Team 25. The whole solution was built by Abhinav G.
+Team 25: Aakash Raj V, Pullela Surarchitha, Abhinav G.
 
-| Member | GitHub | Parts |
+| Member | GitHub | Parts built in this repository |
 |---|---|---|
-| Abhinav G | [@Abhinav-Gopalakrishnan](https://github.com/Abhinav-Gopalakrishnan) | Everything: data generation and cleaning, dataset mapping, sealed split, PostgreSQL schema, SQL features, indexes, partitioning, migration, models and evaluation, rehearsal, API, tests, Docker, CI, docs |
+| Abhinav G | [@Abhinav-Gopalakrishnan](https://github.com/Abhinav-Gopalakrishnan) | Everything in this repository: data generation and cleaning, dataset mapping, sealed split, PostgreSQL schema, SQL features, indexes, partitioning, migration, models and evaluation, rehearsal, API, tests, Docker, CI, docs |
+| Aakash Raj V | | |
+| Pullela Surarchitha | | |
+
+The commit history shows who committed each change.
