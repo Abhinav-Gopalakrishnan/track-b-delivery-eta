@@ -1,4 +1,5 @@
-.PHONY: setup db-up all data db train evaluate score migrate explain plans serve test lint up down
+.PHONY: setup db-up all data db train evaluate score migrate explain plans serve test lint up down \
+        ingest check predict-file score-file ablation rehearsal
 
 PY ?= python
 export PYTHONPATH := src
@@ -22,6 +23,16 @@ migrate:  ; $(PY) -m delivery.cli migrate
 explain:  ; $(PY) -m delivery.cli explain
 plans:    ; $(PY) -m delivery.cli plans
 serve:    ; $(PY) -m delivery.cli serve
+ablation: ; $(PY) -m delivery.ablation
+
+# Organiser data (set DATASET=datasets/<their>.json and SPLIT_MODE=auto first; see docs/runbook.md)
+check:        ; $(PY) -m delivery.cli check $(FILES)
+ingest:       ; $(PY) -m delivery.cli ingest $(FILES)
+predict-file: ; $(PY) -m delivery.cli predict-file $(FILE)
+score-file:   ; $(PY) -m delivery.cli score-file $(PRED) $(LABELS)
+
+rehearsal:        ## full hackathon-day dry run on unseen data in another file layout
+	bash scripts/rehearsal.sh
 
 test:             ## unit + API smoke tests (DB tests skip if PostgreSQL is down)
 	$(PY) -m pytest
