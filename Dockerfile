@@ -8,15 +8,18 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY pyproject.toml ./
+# The code finds db/, datasets/ and docs/ relative to src/, so it runs from /app/src
+# instead of being pip-installed into site-packages (where those folders would be missing).
 COPY src ./src
 COPY db ./db
+COPY datasets ./datasets
+COPY scripts ./scripts
 COPY docs ./docs
-COPY split_manifest.json ./
-RUN pip install --no-cache-dir --no-deps .
+COPY Makefile split_manifest.json ./
 
 ARG GIT_SHA=unknown
 ENV GIT_SHA=${GIT_SHA} \
+    PYTHONPATH=/app/src \
     PYTHONUNBUFFERED=1
 
 EXPOSE 8000
