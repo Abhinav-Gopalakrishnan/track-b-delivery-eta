@@ -5,6 +5,7 @@
     python -m delivery.cli check dev.csv            # dry run of a dataset config, no database
     python -m delivery.cli predict-file test.csv    # predictions file for the unlabelled test set
     python -m delivery.cli score                    # re-score the committed holdout predictions
+    python -m delivery.cli score-file preds.csv labels.csv  # score any predictions file
     python -m delivery.cli serve                    # API on :8000
 
 Which files and columns are used is set by DATASET (see datasets/README.md).
@@ -85,6 +86,27 @@ def step_score(_: list[str]) -> None:
     print(json.dumps(score(preds, labels, meta["naive_median_min"]), indent=2))
 
 
+def step_score_file(files: list[str]) -> None:
+    """Score any predictions file against a labels file, the way a judge would."""
+    from delivery.dataset import load_config
+
+    if len(files) != 2:
+        raise SystemExit("usage: python -m delivery.cli score-file <predictions.csv> <labels.csv>")
+    cfg = load_config()["predictions"]
+    preds = pd.read_csv(files[0], dtype={cfg["id_column"]: str})
+    labels = pd.read_csv(files[1], dtype={cfg["id_column"]: str})
+    merged = labels.merge(preds, on=cfg["id_column"], how="left", suffixes=("_true", "_pred"))
+    true, pred = merged[f"{cfg['value_column']}_true"], merged[f"{cfg['value_column']}_pred"]
+    possible = true.between(5, 240)
+    err = (pred - true).abs()[possible]
+    print(json.dumps({
+        "predictions_file": files[0],
+        "rows": int(len(merged)), "missing_predictions": int(pred.isna().sum()),
+        "scored_rows": int(possible.sum()), "skipped_impossible_labels": int((~possible).sum()),
+        "mae": round(float(err.mean()), 3), "share_within_5_min": round(float((err <= 5).mean()), 4),
+    }, indent=2))
+
+
 def step_migrate(_: list[str]) -> None:
     from delivery import migrate
 
@@ -95,6 +117,12 @@ def step_explain(_: list[str]) -> None:
     from delivery import explain
 
     explain.main()
+
+
+def step_ablation(_: list[str]) -> None:
+    from delivery import ablation
+
+    ablation.main()
 
 
 def step_plans(_: list[str]) -> None:
@@ -123,13 +151,15 @@ STEPS = {
     "train": step_train,
     "evaluate": step_evaluate,
     "score": step_score,
+    "score-file": step_score_file,
     "migrate": step_migrate,
     "explain": step_explain,
+    "ablation": step_ablation,
     "plans": step_plans,
     "predict-file": step_predict_file,
     "serve": step_serve,
 }
-ALL = ["data", "db", "train", "evaluate", "migrate", "explain", "plans"]
+ALL = ["data", "db", "train", "evaluate", "migrate", "explain", "ablation", "plans"]
 
 
 def main(argv: list[str] | None = None) -> int:
