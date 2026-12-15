@@ -1,0 +1,18 @@
+{
+  "n": 60617,
+  "mae": 4.236,
+  "naive_baseline_mae": 14.08,
+  "median_abs_error": 3.19,
+  "p90_abs_error": 8.53,
+  "share_within_5_min": 0.6968,
+  "share_within_10_min": 0.9361,
+  "share_late_by_10_plus": 0.0575,
+  "mean_error_signed": -1.733,
+  "range_p10_p90_coverage": 0.745,
+  "range_mean_width_min": 11.47,
+  "worst_200_mean_under_prediction_min": 49.49,
+  "worst_200_share_under_predicted": 1.0,
+  "share_off_by_15_plus": 0.0198,
+  "cold_start_mae": 4.319,
+  "model_version": "lgbm-de8e1e60f9"
+}

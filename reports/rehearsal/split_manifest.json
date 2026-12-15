@@ -1,0 +1,15 @@
+{
+  "dataset": "example_kaggle_style.json",
+  "seed": 42,
+  "split_mode": "auto",
+  "rule": "time-based: train < valid_start <= valid < test_start <= holdout",
+  "valid_start": "2025-08-14",
+  "test_start": "2025-09-28",
+  "counts": {
+    "train": 280104,
+    "valid": 60658,
+    "test": 60617
+  },
+  "test_share": 0.151,
+  "test_ids_sha256": "910672f6e5b2c3536056ec9fa9b32ddf071da1e4c14b42d08357af3db3d899b6"
+}

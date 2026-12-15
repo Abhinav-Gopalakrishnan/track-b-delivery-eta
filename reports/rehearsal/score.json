@@ -1,0 +1,9 @@
+{
+  "predictions_file": "/tmp/rehearsal2/predictions/test_predictions.csv",
+  "rows": 98590,
+  "missing_predictions": 0,
+  "scored_rows": 98495,
+  "skipped_impossible_labels": 95,
+  "mae": 3.985,
+  "share_within_5_min": 0.7245
+}
