@@ -1,4 +1,6 @@
-# Track B: Food Delivery Time Prediction
+# Team25_DeliveryETA_Predictor
+
+**Team 25 · Track B: Food Delivery Time Prediction · DeliveryETA Predictor**
 
 **Deployed URL:** _not deployed yet (add the link here if you deploy; see docs/runbook.md)_
 
@@ -115,8 +117,10 @@ cold-start riders in the test set; point estimate only (no range); no API auth. 
 
 ## Who built what
 
+Team 25, 3 members.
+
 | Member | GitHub | Parts |
 |---|---|---|
-| _name_ | _@handle_ | _e.g. data generation, cleaning, split_ |
+| Abhinav G | [@Abhinav-Gopalakrishnan](https://github.com/Abhinav-Gopalakrishnan) | _fill in_ |
 | _name_ | _@handle_ | _e.g. schema, SQL features, indexes, query plans_ |
 | _name_ | _@handle_ | _e.g. models, evaluation, API, docs_ |
