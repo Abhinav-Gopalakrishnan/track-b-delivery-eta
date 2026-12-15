@@ -1,0 +1,126 @@
+{
+  "results": [
+    {
+      "model": "naive median",
+      "valid_mae": 12.593
+    },
+    {
+      "model": "ridge (one-hot)",
+      "valid_mae": 4.759
+    },
+    {
+      "model": "lightgbm (defaults, 500 rounds)",
+      "valid_mae": 4.18
+    },
+    {
+      "model": "lightgbm (tuned, regression)",
+      "valid_mae": 4.122
+    },
+    {
+      "model": "lightgbm (tuned, no SQL history features)",
+      "valid_mae": 4.176
+    }
+  ],
+  "tuning_trials": [
+    {
+      "objective": "regression_l1",
+      "num_leaves": 255,
+      "learning_rate": 0.05,
+      "min_child_samples": 50,
+      "feature_fraction": 0.85,
+      "lambda_l2": 5.0,
+      "best_iteration": 873,
+      "valid_mae": 4.24
+    },
+    {
+      "objective": "regression_l1",
+      "num_leaves": 127,
+      "learning_rate": 0.03,
+      "min_child_samples": 20,
+      "feature_fraction": 0.85,
+      "lambda_l2": 5.0,
+      "best_iteration": 636,
+      "valid_mae": 4.2263
+    },
+    {
+      "objective": "regression",
+      "num_leaves": 255,
+      "learning_rate": 0.08,
+      "min_child_samples": 200,
+      "feature_fraction": 0.85,
+      "lambda_l2": 0.0,
+      "best_iteration": 131,
+      "valid_mae": 4.1566
+    },
+    {
+      "objective": "regression",
+      "num_leaves": 63,
+      "learning_rate": 0.05,
+      "min_child_samples": 50,
+      "feature_fraction": 0.7,
+      "lambda_l2": 5.0,
+      "best_iteration": 245,
+      "valid_mae": 4.1221
+    },
+    {
+      "objective": "regression",
+      "num_leaves": 127,
+      "learning_rate": 0.05,
+      "min_child_samples": 200,
+      "feature_fraction": 0.85,
+      "lambda_l2": 1.0,
+      "best_iteration": 234,
+      "valid_mae": 4.1407
+    },
+    {
+      "objective": "huber",
+      "num_leaves": 31,
+      "learning_rate": 0.03,
+      "min_child_samples": 100,
+      "feature_fraction": 1.0,
+      "lambda_l2": 0.0,
+      "best_iteration": 3000,
+      "valid_mae": 4.4071
+    },
+    {
+      "objective": "regression",
+      "num_leaves": 255,
+      "learning_rate": 0.03,
+      "min_child_samples": 100,
+      "feature_fraction": 0.7,
+      "lambda_l2": 5.0,
+      "best_iteration": 315,
+      "valid_mae": 4.1338
+    },
+    {
+      "objective": "regression",
+      "num_leaves": 63,
+      "learning_rate": 0.03,
+      "min_child_samples": 200,
+      "feature_fraction": 0.85,
+      "lambda_l2": 5.0,
+      "best_iteration": 399,
+      "valid_mae": 4.1226
+    },
+    {
+      "objective": "regression",
+      "num_leaves": 255,
+      "learning_rate": 0.08,
+      "min_child_samples": 20,
+      "feature_fraction": 0.85,
+      "lambda_l2": 1.0,
+      "best_iteration": 96,
+      "valid_mae": 4.1357
+    },
+    {
+      "objective": "huber",
+      "num_leaves": 31,
+      "learning_rate": 0.05,
+      "min_child_samples": 20,
+      "feature_fraction": 1.0,
+      "lambda_l2": 5.0,
+      "best_iteration": 3000,
+      "valid_mae": 4.2718
+    }
+  ]
+}
