@@ -68,10 +68,14 @@ def _timestamp(raw: pd.DataFrame, cfg: dict, date_key: str, time_key: str) -> pd
 
 def standardise(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     """Map a source frame to CANONICAL columns. Missing optional fields become NULL."""
-    cols = cfg["columns"]
+    cols = dict(cfg["columns"])
+    # The unlabelled test file has no target column; every other named column must exist.
+    if cols.get("delivery_min") and cols["delivery_min"] not in raw.columns:
+        cols["delivery_min"] = None
     missing = [src for src in cols.values() if src and src not in raw.columns]
     if missing:
         raise ValueError(f"columns named in the dataset config are not in the file: {missing}")
+    cfg = {**cfg, "columns": cols}
 
     out = pd.DataFrame(index=raw.index)
     for name in CANONICAL:
@@ -112,9 +116,10 @@ def standardise(raw: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     if out["order_id"].isna().all():
         out["order_id"] = np.arange(1, len(out) + 1)
         log.warning("no order_id column: using row numbers 1..%d", len(out))
-    # Keep the id exactly as the source wrote it: the predictions file must use it.
+    # Keep the id exactly as the source wrote it (spaces included): the predictions file
+    # must match the organiser's ids character for character.
     source = raw[cols["order_id"]] if cols.get("order_id") else out["order_id"]
-    out["source_id"] = source.astype(str).str.strip()
+    out["source_id"] = source.astype(str)
     out["order_id"] = _id_codes(out["order_id"])
 
     for col, mapping in cfg["value_map"].items():

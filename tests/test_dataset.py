@@ -49,7 +49,7 @@ def test_text_ids_hash_to_the_same_number_in_every_file(kaggle_cfg, mapped):
     assert mapped.iloc[0]["rider_id"] == mapped.iloc[2]["rider_id"]
     again = standardise(pd.read_csv(io.StringIO(KAGGLE_STYLE)).iloc[[2]], kaggle_cfg)
     assert again.iloc[0]["order_id"] == mapped.iloc[2]["order_id"]
-    assert mapped.iloc[0]["source_id"] == "0x4607"
+    assert mapped.iloc[0]["source_id"] == "0x4607 "  # kept exactly as written
     assert mapped.iloc[0]["restaurant_id"] == mapped.iloc[1]["restaurant_id"]  # same coordinates
 
 
@@ -66,6 +66,12 @@ def test_unlabelled_rows_are_kept_when_target_is_not_required(kaggle_cfg, mapped
     assert len(clean) == 3 and len(rejected) == 0
     _, rejected = clean_orders(unlabelled, kaggle_cfg["allowed"], require_target=True)
     assert len(rejected) == 3
+
+
+def test_test_file_without_the_label_column_is_accepted(kaggle_cfg):
+    unlabelled = pd.read_csv(io.StringIO(KAGGLE_STYLE)).drop(columns="Time_taken(min)")
+    mapped = standardise(unlabelled, kaggle_cfg)
+    assert mapped["delivery_min"].isna().all() and len(mapped) == 3
 
 
 def test_missing_config_column_gives_a_clear_error(kaggle_cfg):
