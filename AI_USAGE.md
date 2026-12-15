@@ -40,7 +40,18 @@
    `test_ids_hash` in `split.py`. When a test module imported it, pytest treated it as a test
    and failed with a fixture error. Caught by the test run; renamed to `hash_test_ids`.
 
-4. _(Optional)_ **Deprecation hidden behind a warning.** Unknown category values passed to
-   `pd.Categorical` gave only a warning in pandas 3, but will be an error in a later version.
-   Caught by reading the pytest warning summary; unknown values are now mapped to missing
-   before building the categorical.
+4. **The test-file step failed in the rehearsal.** The agent wrote the column check so that
+   every column named in the dataset config had to exist, including the label column. The
+   unlabelled test file has no label column, so `predict-file` stopped with "columns named
+   in the dataset config are not in the file: ['Time_taken(min)']". Unit tests passed,
+   because they always used labelled files. We caught it only by rehearsing the whole day on
+   new files (`make rehearsal`). Fix: the label column is optional in `standardise`, plus
+   `test_test_file_without_the_label_column_is_accepted`, and the rehearsal now runs in CI.
+
+5. **The Docker image could not have run the pipeline.** The agent's Dockerfile ran
+   `pip install .`, which copies the code into site-packages. The code finds `db/` and
+   `datasets/` relative to its own folder, so inside the container it would have looked in
+   the wrong place. No Docker daemon was available to try it, so we caught it by reviewing the
+   Dockerfile line by line against `config.ROOT`, then proved the fix by copying the repo into
+   the same layout as the image (`/app` with `PYTHONPATH=/app/src`) and running the whole
+   pipeline there. Fix: the image runs from `/app/src` and copies `datasets/` and `scripts/`.
