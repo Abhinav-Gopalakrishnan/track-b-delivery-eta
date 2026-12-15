@@ -181,7 +181,8 @@ def main(n_trials: int | None = None) -> dict:
 
     settings.model_dir.mkdir(parents=True, exist_ok=True)
     manifest = load_manifest()
-    fingerprint = json.dumps({k: str(v) for k, v in params.items()}, sort_keys=True) + manifest["test_ids_sha256"]
+    fingerprint = (json.dumps({k: str(v) for k, v in params.items()}, sort_keys=True)
+                   + ",".join(FEATURES) + manifest["test_ids_sha256"])
     version = "lgbm-" + hashlib.sha256(fingerprint.encode()).hexdigest()[:10]
     final.save_model(str(settings.model_dir / "model.txt"))
     for name, booster in q_final.items():
