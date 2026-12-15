@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 
+import pandas as pd
 import psycopg
 
 from delivery.config import ROOT, settings
@@ -121,9 +122,36 @@ def _has_promised_column(conn) -> bool:
     return cur.fetchone() is not None
 
 
+def set_runtime_params(conn) -> dict:
+    """Pick realistic parameters from the loaded data, so the script works on any dataset:
+    the busiest rider, restaurant and zone, a recent evening, the festival window if the
+    data covers it (otherwise the last 30 days), and the last 7 days for late orders."""
+    one = lambda q: conn.execute(q).fetchone()[0]  # noqa: E731
+    last = one("SELECT max(order_ts) FROM orders WHERE delivery_min IS NOT NULL")
+    at = (last - pd.Timedelta(days=1)).replace(hour=20, minute=0, second=0)
+    rider = one("SELECT rider_id FROM orders WHERE rider_id IS NOT NULL GROUP BY 1 ORDER BY count(*) DESC LIMIT 1")
+    rest = one("SELECT restaurant_id FROM orders WHERE restaurant_id IS NOT NULL "
+               "GROUP BY 1 ORDER BY count(*) DESC LIMIT 1")
+    zone = one("SELECT zone FROM orders GROUP BY 1 ORDER BY count(*) DESC LIMIT 1")
+    n_fest = conn.execute("SELECT count(*) FROM orders WHERE order_ts >= %s AND order_ts < %s",
+                          (settings.festival_start, settings.festival_end)).fetchone()[0]
+    if n_fest:
+        rng = {"start": settings.festival_start, "end": settings.festival_end}
+    else:
+        rng = {"start": str((last - pd.Timedelta(days=30)).date()), "end": str(last.date())}
+    QUERIES[0]["params"] = {"rider": rider or 0, "at": at}
+    QUERIES[1]["params"] = {"rest": rest or 0, "at": at}
+    QUERIES[2]["params"] = {"zone": zone, "at": at}
+    QUERIES[3]["params"] = rng
+    PARTITION_QUERY["params"] = rng
+    MIGRATION_QUERY["params"] = {"start": str((last - pd.Timedelta(days=7)).date()), "end": str(last.date())}
+    return rng
+
+
 def collect() -> dict:
     results = []
     with connect() as conn:
+        date_range = set_runtime_params(conn)
         queries = QUERIES + ([MIGRATION_QUERY] if _has_promised_column(conn) else [])
         for q in queries:
             # ClientCursor: EXPLAIN cannot take server-side parameters; values are still
@@ -165,7 +193,7 @@ def collect() -> dict:
     partition = {**PARTITION_QUERY, "plan": plan, "scanned": scanned, "total_partitions": total,
                  "exec_ms": _exec_ms(plan)}
     log.info("partition pruning: scanned %s of %d partitions", scanned, total)
-    return {"indexes": results, "partitioning": partition, "sizes_bytes": sizes}
+    return {"indexes": results, "partitioning": partition, "sizes_bytes": sizes, "date_range": date_range}
 
 
 def write_report(data: dict) -> None:
@@ -199,7 +227,7 @@ def write_report(data: dict) -> None:
         "",
         "## Partition pruning (stretch)",
         "",
-        f"Festival-season query ({settings.festival_start} to {settings.festival_end}) on `orders_by_month`:",
+        f"Date-range query ({data['date_range']['start']} to {data['date_range']['end']}) on `orders_by_month`:",
         f"scanned **{len(p['scanned'])} of {p['total_partitions']}** partitions "
         f"({', '.join(p['scanned'])}), {p['exec_ms']:.2f} ms.",
         "",

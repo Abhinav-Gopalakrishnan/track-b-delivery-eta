@@ -10,11 +10,13 @@ CREATE TABLE orders_by_month (
     LIKE orders INCLUDING DEFAULTS INCLUDING CONSTRAINTS
 ) PARTITION BY RANGE (order_ts);
 
+-- One partition per month that the data covers.
 DO $$
 DECLARE
-    m DATE := DATE '2025-01-01';
+    m DATE := (SELECT date_trunc('month', min(order_ts))::date FROM orders);
+    stop DATE := (SELECT (date_trunc('month', max(order_ts)) + INTERVAL '1 month')::date FROM orders);
 BEGIN
-    WHILE m < DATE '2026-01-01' LOOP
+    WHILE m < stop LOOP
         EXECUTE format(
             'CREATE TABLE orders_by_month_%s PARTITION OF orders_by_month
                  FOR VALUES FROM (%L) TO (%L)',
@@ -35,5 +37,5 @@ CREATE INDEX ON orders_by_month (zone, order_ts);
 ANALYZE orders_by_month;
 
 -- Archiving a month (not run here):
---   ALTER TABLE orders_by_month DETACH PARTITION orders_by_month_2025_01;
+--   ALTER TABLE orders_by_month DETACH PARTITION orders_by_month_2025_01;  -- oldest month
 --   then dump orders_by_month_2025_01 to Parquet/cold storage and drop it.
