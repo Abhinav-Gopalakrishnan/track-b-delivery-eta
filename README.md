@@ -171,10 +171,10 @@ no API auth; Docker path not run in the build environment. Full list:
 
 Team 25: Aakash Raj V, Pullela Surarchitha, Abhinav G.
 
-| Member | GitHub | Area owned | Built |
-|---|---|---|---|
-| Abhinav G | [@Abhinav-Gopalakrishnan](https://github.com/Abhinav-Gopalakrishnan) | Whole pipeline | Data generation and cleaning, dataset mapping, sealed split, PostgreSQL schema, SQL features, indexes, partitioning, migration, models and evaluation, rehearsal, API, tests, Docker, CI, docs |
-| Aakash Raj V | [@Aakash-R1](https://github.com/Aakash-R1) | Data layer: SQL window features, indexes, query plans | In progress: 7-day rider window feature, index check with query plans, data model docs |
-| Pullela Surarchitha | [@surarchithapullela](https://github.com/surarchithapullela) | API and tests | In progress: API behaviour tests, batch prediction endpoint, request ids in logs, API reference |
+| Member | GitHub | Parts owned |
+|---|---|---|
+| Abhinav G | [@Abhinav-Gopalakrishnan](https://github.com/Abhinav-Gopalakrishnan) | Data generation and cleaning, dataset mapping, sealed split, PostgreSQL schema, models and evaluation, rehearsal, Docker, CI, docs |
+| Aakash Raj V | [@Aakash-R1](https://github.com/Aakash-R1) | Data layer: SQL window features (rider 7-day window), indexes and query plans, data model docs |
+| Pullela Surarchitha | [@surarchithapullela](https://github.com/surarchithapullela) | API and tests: API behaviour tests, batch prediction endpoint, request ids in logs, API reference |
 
 Each member commits from their own GitHub account; the commit history shows who built each change.
