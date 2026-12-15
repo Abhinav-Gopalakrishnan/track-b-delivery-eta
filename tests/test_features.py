@@ -104,6 +104,25 @@ def test_rider_history_uses_only_earlier_orders(fx_conn):
 
 
 @requires_db
+def test_rider_avg_delivery_7d_window(fx_conn):
+    f = _build(fx_conn, last_delivery=50.0)
+    assert pd.isna(f.loc[1, "rider_avg_delivery_7d"])
+    assert f.loc[2, "rider_avg_delivery_7d"] == pytest.approx(30.0)
+    assert f.loc[3, "rider_avg_delivery_7d"] == pytest.approx(35.0)
+
+    # Order 6 at 2025-03-08 12:30:00 is >7 days after orders 1 & 2, but within 7 days of order 3 (12:50).
+    fx_conn.execute(
+        """INSERT INTO orders (order_id, order_ts, rider_id, restaurant_id, zone, distance_km, prep_time_min,
+                               weather, traffic, rider_rating, active_orders, vehicle_type, is_festival,
+                               delivery_min)
+           VALUES (6, '2025-03-08 12:30:00', 1, 1, 'central', 3.0, 15, 'sunny', 'low', 4.5, 0, 'scooter', 0, 20.0)"""
+    )
+    fx_conn.execute((SQL_DIR / "features.sql").read_text())
+    val = fx_conn.execute("SELECT rider_avg_delivery_7d FROM order_features WHERE order_id = 6").fetchone()[0]
+    assert val == pytest.approx(50.0)
+
+
+@requires_db
 def test_changing_an_outcome_never_changes_its_own_or_earlier_features(fx_conn):
     a = _build(fx_conn, last_delivery=50.0)
     b = _build(fx_conn, last_delivery=200.0)

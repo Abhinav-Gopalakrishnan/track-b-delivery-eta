@@ -6,25 +6,25 @@
     },
     {
       "model": "ridge (one-hot)",
-      "valid_mae": 4.76
+      "valid_mae": 4.761
     },
     {
       "model": "lightgbm (defaults, 500 rounds)",
-      "valid_mae": 4.219
+      "valid_mae": 4.217
     },
     {
       "model": "lightgbm (tuned, regression)",
-      "valid_mae": 4.119
+      "valid_mae": 4.117
     },
     {
       "model": "lightgbm (tuned, no SQL history features)",
-      "valid_mae": 4.177
+      "valid_mae": 4.165
     }
   ],
   "interval": {
     "target_coverage": 0.8,
-    "valid_coverage": 0.7723,
-    "valid_mean_width_min": 12.06
+    "valid_coverage": 0.7684,
+    "valid_mean_width_min": 11.85
   },
   "tuning_trials": [
     {
@@ -34,8 +34,8 @@
       "min_child_samples": 50,
       "feature_fraction": 0.85,
       "lambda_l2": 5.0,
-      "best_iteration": 475,
-      "valid_mae": 4.275
+      "best_iteration": 317,
+      "valid_mae": 4.2779
     },
     {
       "objective": "regression_l1",
@@ -44,8 +44,8 @@
       "min_child_samples": 20,
       "feature_fraction": 0.85,
       "lambda_l2": 5.0,
-      "best_iteration": 583,
-      "valid_mae": 4.2498
+      "best_iteration": 423,
+      "valid_mae": 4.2631
     },
     {
       "objective": "regression",
@@ -54,8 +54,8 @@
       "min_child_samples": 200,
       "feature_fraction": 0.85,
       "lambda_l2": 0.0,
-      "best_iteration": 121,
-      "valid_mae": 4.1713
+      "best_iteration": 97,
+      "valid_mae": 4.1716
     },
     {
       "objective": "regression",
@@ -64,8 +64,8 @@
       "min_child_samples": 50,
       "feature_fraction": 0.7,
       "lambda_l2": 5.0,
-      "best_iteration": 243,
-      "valid_mae": 4.1195
+      "best_iteration": 318,
+      "valid_mae": 4.117
     },
     {
       "objective": "regression",
@@ -74,8 +74,8 @@
       "min_child_samples": 200,
       "feature_fraction": 0.85,
       "lambda_l2": 1.0,
-      "best_iteration": 183,
-      "valid_mae": 4.1584
+      "best_iteration": 180,
+      "valid_mae": 4.1557
     },
     {
       "objective": "huber",
@@ -85,7 +85,7 @@
       "feature_fraction": 1.0,
       "lambda_l2": 0.0,
       "best_iteration": 3000,
-      "valid_mae": 4.4076
+      "valid_mae": 4.4077
     },
     {
       "objective": "regression",
@@ -94,8 +94,8 @@
       "min_child_samples": 100,
       "feature_fraction": 0.7,
       "lambda_l2": 5.0,
-      "best_iteration": 298,
-      "valid_mae": 4.1502
+      "best_iteration": 331,
+      "valid_mae": 4.143
     },
     {
       "objective": "regression",
@@ -104,8 +104,8 @@
       "min_child_samples": 200,
       "feature_fraction": 0.85,
       "lambda_l2": 5.0,
-      "best_iteration": 599,
-      "valid_mae": 4.1399
+      "best_iteration": 496,
+      "valid_mae": 4.1357
     },
     {
       "objective": "regression",
@@ -114,8 +114,8 @@
       "min_child_samples": 20,
       "feature_fraction": 0.85,
       "lambda_l2": 1.0,
-      "best_iteration": 91,
-      "valid_mae": 4.1361
+      "best_iteration": 90,
+      "valid_mae": 4.1403
     },
     {
       "objective": "huber",
@@ -124,8 +124,8 @@
       "min_child_samples": 20,
       "feature_fraction": 1.0,
       "lambda_l2": 5.0,
-      "best_iteration": 3000,
-      "valid_mae": 4.2718
+      "best_iteration": 2999,
+      "valid_mae": 4.2766
     }
   ]
 }

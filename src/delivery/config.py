@@ -88,6 +88,7 @@ RAW_FEATURES = [
 HISTORY_FEATURES = [
     "rider_avg_delivery_prev20",
     "rider_orders_prev",
+    "rider_avg_delivery_7d",
     "restaurant_avg_delivery_prev50",
     "zone_orders_last_hour",
     "zone_avg_prep_last_hour",

@@ -7,53 +7,53 @@ and will differ on yours; the plan shape (scan type) is what matters.
 
 | Query | Index | Before: scan, time, pages read | After: scan, time, pages read |
 |---|---|---|---|
-| Q1 Rider's last 20 orders (API live feature) | `idx_orders_rider_ts` | Seq Scan, 35.93 ms, 9,140 | Index Only Scan, 0.04 ms, 4 |
-| Q2 Restaurant's last 50 orders (API live feature) | `idx_orders_restaurant_ts` | Seq Scan, 32.65 ms, 9,140 | Index Only Scan, 0.06 ms, 5 |
-| Q3 Zone load in the last hour (API live feature) | `idx_orders_zone_ts` | Seq Scan, 23.95 ms, 9,068 | Index Only Scan, 0.03 ms, 5 |
-| Q4 Festival-season date range (training extract / reports) | `brin_orders_ts` | Seq Scan, 37.74 ms, 9,084 | Bitmap Index Scan, 37.65 ms, 1,646 |
-| Q5 Late orders by zone, last week of December (new query pattern) | `idx_orders_late_zone_ts` | Seq Scan, 50.27 ms, 9,142 | Bitmap Index Scan, 0.46 ms, 145 |
+| Q1 Rider's last 20 orders (API live feature) | `idx_orders_rider_ts` | Seq Scan, 23.53 ms, 9,140 | Index Only Scan, 0.14 ms, 4 |
+| Q2 Restaurant's last 50 orders (API live feature) | `idx_orders_restaurant_ts` | Seq Scan, 25.85 ms, 9,140 | Index Only Scan, 0.13 ms, 5 |
+| Q3 Zone load in the last hour (API live feature) | `idx_orders_zone_ts` | Seq Scan, 21.29 ms, 9,068 | Index Only Scan, 0.12 ms, 5 |
+| Q4 Festival-season date range (training extract / reports) | `brin_orders_ts` | Seq Scan, 31.99 ms, 9,084 | Bitmap Index Scan, 31.90 ms, 1,646 |
+| Q5 Late orders by zone, last week of December (new query pattern) | `idx_orders_late_zone_ts` | Seq Scan, 33.00 ms, 9,142 | Bitmap Index Scan, 0.51 ms, 147 |
 
-Sizes: `orders` 70.8 MB, `idx_orders_zone_ts` 34.0 MB, `idx_orders_rider_ts` 32.6 MB, `idx_orders_restaurant_ts` 27.9 MB, `idx_orders_late_zone_ts` 144 kB, `brin_orders_ts` 24 kB.
+Sizes: `orders` 70.8 MB, `idx_orders_zone_ts` 34.0 MB, `idx_orders_rider_ts` 32.6 MB, `idx_orders_restaurant_ts` 27.9 MB, `idx_orders_late_zone_ts` 136 kB, `brin_orders_ts` 24 kB.
 
 ## Partition pruning (stretch)
 
 Date-range query (2025-10-15 to 2025-11-16) on `orders_by_month`:
-scanned **2 of 13** partitions (orders_by_month_2025_10, orders_by_month_2025_11), 26.39 ms.
+scanned **2 of 13** partitions (orders_by_month_2025_10, orders_by_month_2025_11), 22.71 ms.
 
 <details><summary>Plan</summary>
 
 ```
-Finalize GroupAggregate  (cost=4100.05..4102.17 rows=8 width=47) (actual time=24.012..26.341 rows=8 loops=1)
+Finalize GroupAggregate  (cost=4102.20..4104.32 rows=8 width=47) (actual time=18.997..22.555 rows=8 loops=1)
   Group Key: orders_by_month.zone
   Buffers: shared hit=1774
-  ->  Gather Merge  (cost=4100.05..4101.91 rows=16 width=47) (actual time=23.994..26.309 rows=24 loops=1)
+  ->  Gather Merge  (cost=4102.20..4104.06 rows=16 width=47) (actual time=18.981..22.521 rows=24 loops=1)
         Workers Planned: 2
         Workers Launched: 2
         Buffers: shared hit=1774
-        ->  Sort  (cost=3100.02..3100.04 rows=8 width=47) (actual time=20.490..20.492 rows=8 loops=3)
+        ->  Sort  (cost=3102.17..3102.19 rows=8 width=47) (actual time=14.694..14.696 rows=8 loops=3)
               Sort Key: orders_by_month.zone
               Sort Method: quicksort  Memory: 25kB
               Buffers: shared hit=1774
               Worker 0:  Sort Method: quicksort  Memory: 25kB
               Worker 1:  Sort Method: quicksort  Memory: 25kB
-              ->  Partial HashAggregate  (cost=3099.80..3099.90 rows=8 width=47) (actual time=20.466..20.470 rows=8 loops=3)
+              ->  Partial HashAggregate  (cost=3101.95..3102.05 rows=8 width=47) (actual time=14.632..14.637 rows=8 loops=3)
                     Group Key: orders_by_month.zone
                     Batches: 1  Memory Usage: 24kB
                     Buffers: shared hit=1758
                     Worker 0:  Batches: 1  Memory Usage: 24kB
                     Worker 1:  Batches: 1  Memory Usage: 24kB
-                    ->  Parallel Append  (cost=0.00..2880.17 rows=29285 width=13) (actual time=1.798..12.341 rows=23524 loops=3)
+                    ->  Parallel Append  (cost=0.00..2881.03 rows=29457 width=13) (actual time=0.603..8.841 rows=23524 loops=3)
                           Buffers: shared hit=1758
-                          ->  Parallel Seq Scan on orders_by_month_2025_10 orders_by_month_1  (cost=0.00..1391.14 rows=21722 width=13) (actual time=1.800..7.011 rows=12325 loops=3)
+                          ->  Parallel Seq Scan on orders_by_month_2025_10 orders_by_month_1  (cost=0.00..1391.14 rows=21951 width=13) (actual time=0.603..3.616 rows=12325 loops=3)
                                 Filter: ((order_ts >= '2025-10-15 00:00:00'::timestamp without time zone) AND (order_ts < '2025-11-16 00:00:00'::timestamp without time zone))
                                 Rows Removed by Filter: 6343
                                 Buffers: shared hit=897
-                          ->  Parallel Seq Scan on orders_by_month_2025_11 orders_by_month_2  (cost=0.00..1342.60 rows=19622 width=13) (actual time=0.009..4.968 rows=16798 loops=2)
+                          ->  Parallel Seq Scan on orders_by_month_2025_11 orders_by_month_2  (cost=0.00..1342.60 rows=19635 width=13) (actual time=0.012..4.714 rows=16798 loops=2)
                                 Filter: ((order_ts >= '2025-10-15 00:00:00'::timestamp without time zone) AND (order_ts < '2025-11-16 00:00:00'::timestamp without time zone))
                                 Rows Removed by Filter: 10492
                                 Buffers: shared hit=861
-Planning Time: 0.444 ms
-Execution Time: 26.388 ms
+Planning Time: 0.411 ms
+Execution Time: 22.709 ms
 ```
 </details>
 
@@ -68,44 +68,44 @@ SELECT avg(delivery_min) FROM ( SELECT delivery_min FROM orders WHERE rider_id =
 <details><summary>Before</summary>
 
 ```
-Aggregate  (cost=13195.90..13195.91 rows=1 width=32) (actual time=31.922..35.897 rows=1 loops=1)
-  Buffers: shared hit=3243 read=5897
-  ->  Limit  (cost=13193.32..13195.65 rows=20 width=14) (actual time=31.887..35.884 rows=20 loops=1)
-        Buffers: shared hit=3243 read=5897
-        ->  Gather Merge  (cost=13193.32..13267.52 rows=636 width=14) (actual time=31.885..35.878 rows=20 loops=1)
+Aggregate  (cost=13190.77..13190.78 rows=1 width=32) (actual time=19.294..23.433 rows=1 loops=1)
+  Buffers: shared hit=9140
+  ->  Limit  (cost=13188.18..13190.51 rows=20 width=14) (actual time=19.271..23.416 rows=20 loops=1)
+        Buffers: shared hit=9140
+        ->  Gather Merge  (cost=13188.18..13217.35 rows=250 width=14) (actual time=19.269..23.410 rows=20 loops=1)
               Workers Planned: 2
               Workers Launched: 2
-              Buffers: shared hit=3243 read=5897
-              ->  Sort  (cost=12193.29..12194.09 rows=318 width=14) (actual time=26.443..26.446 rows=18 loops=3)
+              Buffers: shared hit=9140
+              ->  Sort  (cost=12188.16..12188.47 rows=125 width=14) (actual time=15.059..15.061 rows=15 loops=3)
                     Sort Key: orders.order_ts DESC
                     Sort Method: top-N heapsort  Memory: 26kB
-                    Buffers: shared hit=3243 read=5897
+                    Buffers: shared hit=9140
                     Worker 0:  Sort Method: top-N heapsort  Memory: 26kB
                     Worker 1:  Sort Method: top-N heapsort  Memory: 26kB
-                    ->  Parallel Seq Scan on orders  (cost=0.00..12184.83 rows=318 width=14) (actual time=0.149..26.293 rows=248 loops=3)
+                    ->  Parallel Seq Scan on orders  (cost=0.00..12184.83 rows=125 width=14) (actual time=0.094..14.647 rows=248 loops=3)
                           Filter: ((order_ts < '2025-12-30 20:00:00'::timestamp without time zone) AND (rider_id = 859))
                           Rows Removed by Filter: 165983
-                          Buffers: shared hit=3171 read=5897
-Planning Time: 0.113 ms
-Execution Time: 35.926 ms
+                          Buffers: shared hit=9068
+Planning Time: 0.102 ms
+Execution Time: 23.526 ms
 ```
 </details>
 
 <details><summary>After</summary>
 
 ```
-Aggregate  (cost=1.81..1.82 rows=1 width=32) (actual time=0.029..0.029 rows=1 loops=1)
+Aggregate  (cost=1.88..1.89 rows=1 width=32) (actual time=0.076..0.077 rows=1 loops=1)
   Buffers: shared hit=4
-  ->  Limit  (cost=0.42..1.56 rows=20 width=14) (actual time=0.015..0.020 rows=20 loops=1)
+  ->  Limit  (cost=0.42..1.63 rows=20 width=14) (actual time=0.058..0.062 rows=20 loops=1)
         Buffers: shared hit=4
-        ->  Index Only Scan using idx_orders_rider_ts on orders  (cost=0.42..43.66 rows=762 width=14) (actual time=0.014..0.017 rows=20 loops=1)
+        ->  Index Only Scan using idx_orders_rider_ts on orders  (cost=0.42..18.40 rows=299 width=14) (actual time=0.056..0.059 rows=20 loops=1)
               Index Cond: ((rider_id = 859) AND (order_ts < '2025-12-30 20:00:00'::timestamp without time zone))
               Heap Fetches: 0
               Buffers: shared hit=4
 Planning:
   Buffers: shared hit=1
-Planning Time: 0.100 ms
-Execution Time: 0.045 ms
+Planning Time: 0.125 ms
+Execution Time: 0.137 ms
 ```
 </details>
 
@@ -118,44 +118,44 @@ SELECT avg(delivery_min) FROM ( SELECT delivery_min FROM orders WHERE restaurant
 <details><summary>Before</summary>
 
 ```
-Aggregate  (cost=13292.87..13292.88 rows=1 width=32) (actual time=30.411..32.628 rows=1 loops=1)
-  Buffers: shared hit=3435 read=5705
-  ->  Limit  (cost=13286.41..13292.24 rows=50 width=14) (actual time=30.358..32.610 rows=50 loops=1)
-        Buffers: shared hit=3435 read=5705
-        ->  Gather Merge  (cost=13286.41..13999.76 rows=6114 width=14) (actual time=30.357..32.602 rows=50 loops=1)
+Aggregate  (cost=13283.23..13283.24 rows=1 width=32) (actual time=21.618..25.759 rows=1 loops=1)
+  Buffers: shared hit=9140
+  ->  Limit  (cost=13276.77..13282.61 rows=50 width=14) (actual time=21.583..25.737 rows=50 loops=1)
+        Buffers: shared hit=9140
+        ->  Gather Merge  (cost=13276.77..13922.45 rows=5534 width=14) (actual time=21.581..25.728 rows=50 loops=1)
               Workers Planned: 2
               Workers Launched: 2
-              Buffers: shared hit=3435 read=5705
-              ->  Sort  (cost=12286.38..12294.03 rows=3057 width=14) (actual time=25.688..25.692 rows=44 loops=3)
+              Buffers: shared hit=9140
+              ->  Sort  (cost=12276.75..12283.67 rows=2767 width=14) (actual time=17.255..17.258 rows=41 loops=3)
                     Sort Key: orders.order_ts DESC
                     Sort Method: top-N heapsort  Memory: 28kB
-                    Buffers: shared hit=3435 read=5705
+                    Buffers: shared hit=9140
                     Worker 0:  Sort Method: top-N heapsort  Memory: 28kB
                     Worker 1:  Sort Method: top-N heapsort  Memory: 28kB
-                    ->  Parallel Seq Scan on orders  (cost=0.00..12184.83 rows=3057 width=14) (actual time=0.020..24.910 rows=2404 loops=3)
+                    ->  Parallel Seq Scan on orders  (cost=0.00..12184.83 rows=2767 width=14) (actual time=0.021..16.256 rows=2404 loops=3)
                           Filter: ((order_ts < '2025-12-30 20:00:00'::timestamp without time zone) AND (restaurant_id = 66))
                           Rows Removed by Filter: 163827
-                          Buffers: shared hit=3363 read=5705
-Planning Time: 0.076 ms
-Execution Time: 32.646 ms
+                          Buffers: shared hit=9068
+Planning Time: 0.104 ms
+Execution Time: 25.851 ms
 ```
 </details>
 
 <details><summary>After</summary>
 
 ```
-Aggregate  (cost=3.49..3.50 rows=1 width=32) (actual time=0.048..0.048 rows=1 loops=1)
+Aggregate  (cost=3.50..3.51 rows=1 width=32) (actual time=0.083..0.084 rows=1 loops=1)
   Buffers: shared hit=5
-  ->  Limit  (cost=0.42..2.87 rows=50 width=14) (actual time=0.007..0.019 rows=50 loops=1)
+  ->  Limit  (cost=0.42..2.87 rows=50 width=14) (actual time=0.052..0.067 rows=50 loops=1)
         Buffers: shared hit=5
-        ->  Index Only Scan using idx_orders_restaurant_ts on orders  (cost=0.42..359.16 rows=7337 width=14) (actual time=0.007..0.014 rows=50 loops=1)
+        ->  Index Only Scan using idx_orders_restaurant_ts on orders  (cost=0.42..325.24 rows=6641 width=14) (actual time=0.051..0.062 rows=50 loops=1)
               Index Cond: ((restaurant_id = 66) AND (order_ts < '2025-12-30 20:00:00'::timestamp without time zone))
               Heap Fetches: 0
               Buffers: shared hit=5
 Planning:
   Buffers: shared hit=1
-Planning Time: 0.061 ms
-Execution Time: 0.058 ms
+Planning Time: 0.112 ms
+Execution Time: 0.131 ms
 ```
 </details>
 
@@ -168,36 +168,36 @@ SELECT count(*), avg(prep_time_min) FROM orders WHERE zone = %(zone)s AND order_
 <details><summary>Before</summary>
 
 ```
-Finalize Aggregate  (cost=13704.57..13704.58 rows=1 width=40) (actual time=22.373..23.929 rows=1 loops=1)
-  Buffers: shared hit=3555 read=5513
-  ->  Gather  (cost=13704.34..13704.55 rows=2 width=40) (actual time=20.760..23.919 rows=3 loops=1)
+Finalize Aggregate  (cost=13704.57..13704.58 rows=1 width=40) (actual time=17.574..21.200 rows=1 loops=1)
+  Buffers: shared hit=9068
+  ->  Gather  (cost=13704.34..13704.55 rows=2 width=40) (actual time=17.290..21.183 rows=3 loops=1)
         Workers Planned: 2
         Workers Launched: 2
-        Buffers: shared hit=3555 read=5513
-        ->  Partial Aggregate  (cost=12704.34..12704.35 rows=1 width=40) (actual time=18.695..18.696 rows=1 loops=3)
-              Buffers: shared hit=3555 read=5513
-              ->  Parallel Seq Scan on orders  (cost=0.00..12704.30 rows=7 width=5) (actual time=18.639..18.688 rows=11 loops=3)
+        Buffers: shared hit=9068
+        ->  Partial Aggregate  (cost=12704.34..12704.35 rows=1 width=40) (actual time=13.121..13.122 rows=1 loops=3)
+              Buffers: shared hit=9068
+              ->  Parallel Seq Scan on orders  (cost=0.00..12704.30 rows=7 width=5) (actual time=13.045..13.106 rows=11 loops=3)
                     Filter: ((order_ts >= '2025-12-30 19:00:00'::timestamp without time zone) AND (order_ts < '2025-12-30 20:00:00'::timestamp without time zone) AND (zone = 'central'::text))
                     Rows Removed by Filter: 166220
-                    Buffers: shared hit=3555 read=5513
-Planning Time: 0.065 ms
-Execution Time: 23.948 ms
+                    Buffers: shared hit=9068
+Planning Time: 0.100 ms
+Execution Time: 21.289 ms
 ```
 </details>
 
 <details><summary>After</summary>
 
 ```
-Aggregate  (cost=4.89..4.90 rows=1 width=40) (actual time=0.016..0.017 rows=1 loops=1)
+Aggregate  (cost=4.89..4.90 rows=1 width=40) (actual time=0.076..0.077 rows=1 loops=1)
   Buffers: shared hit=5
-  ->  Index Only Scan using idx_orders_zone_ts on orders  (cost=0.42..4.81 rows=17 width=5) (actual time=0.005..0.010 rows=34 loops=1)
+  ->  Index Only Scan using idx_orders_zone_ts on orders  (cost=0.42..4.81 rows=17 width=5) (actual time=0.054..0.064 rows=34 loops=1)
         Index Cond: ((zone = 'central'::text) AND (order_ts >= '2025-12-30 19:00:00'::timestamp without time zone) AND (order_ts < '2025-12-30 20:00:00'::timestamp without time zone))
         Heap Fetches: 0
         Buffers: shared hit=5
 Planning:
   Buffers: shared hit=1
-Planning Time: 0.049 ms
-Execution Time: 0.026 ms
+Planning Time: 0.110 ms
+Execution Time: 0.125 ms
 ```
 </details>
 
@@ -210,53 +210,53 @@ SELECT zone, count(*), avg(delivery_min) FROM orders WHERE order_ts >= %(start)s
 <details><summary>Before</summary>
 
 ```
-Finalize GroupAggregate  (cost=13400.18..13402.30 rows=8 width=47) (actual time=35.880..37.712 rows=8 loops=1)
+Finalize GroupAggregate  (cost=13404.13..13406.25 rows=8 width=47) (actual time=27.322..31.857 rows=8 loops=1)
   Group Key: zone
-  Buffers: shared hit=3763 read=5321
-  ->  Gather Merge  (cost=13400.18..13402.04 rows=16 width=47) (actual time=35.848..37.666 rows=24 loops=1)
+  Buffers: shared hit=9084
+  ->  Gather Merge  (cost=13404.13..13405.99 rows=16 width=47) (actual time=27.304..31.820 rows=24 loops=1)
         Workers Planned: 2
         Workers Launched: 2
-        Buffers: shared hit=3763 read=5321
-        ->  Sort  (cost=12400.15..12400.17 rows=8 width=47) (actual time=31.280..31.281 rows=8 loops=3)
+        Buffers: shared hit=9084
+        ->  Sort  (cost=12404.10..12404.12 rows=8 width=47) (actual time=22.607..22.609 rows=8 loops=3)
               Sort Key: zone
               Sort Method: quicksort  Memory: 25kB
-              Buffers: shared hit=3763 read=5321
+              Buffers: shared hit=9084
               Worker 0:  Sort Method: quicksort  Memory: 25kB
               Worker 1:  Sort Method: quicksort  Memory: 25kB
-              ->  Partial HashAggregate  (cost=12399.93..12400.03 rows=8 width=47) (actual time=31.254..31.258 rows=8 loops=3)
+              ->  Partial HashAggregate  (cost=12403.88..12403.98 rows=8 width=47) (actual time=22.524..22.529 rows=8 loops=3)
                     Group Key: zone
                     Batches: 1  Memory Usage: 24kB
-                    Buffers: shared hit=3747 read=5321
+                    Buffers: shared hit=9068
                     Worker 0:  Batches: 1  Memory Usage: 24kB
                     Worker 1:  Batches: 1  Memory Usage: 24kB
-                    ->  Parallel Seq Scan on orders  (cost=0.00..12184.83 rows=28680 width=13) (actual time=13.039..19.210 rows=23524 loops=3)
+                    ->  Parallel Seq Scan on orders  (cost=0.00..12184.83 rows=29207 width=13) (actual time=8.045..14.037 rows=23524 loops=3)
                           Filter: ((order_ts >= '2025-10-15 00:00:00'::timestamp without time zone) AND (order_ts < '2025-11-16 00:00:00'::timestamp without time zone))
                           Rows Removed by Filter: 142707
-                          Buffers: shared hit=3747 read=5321
-Planning Time: 0.090 ms
-Execution Time: 37.744 ms
+                          Buffers: shared hit=9068
+Planning Time: 0.097 ms
+Execution Time: 31.989 ms
 ```
 </details>
 
 <details><summary>After</summary>
 
 ```
-HashAggregate  (cost=10667.34..10667.44 rows=8 width=47) (actual time=37.611..37.617 rows=8 loops=1)
+HashAggregate  (cost=10677.13..10677.23 rows=8 width=47) (actual time=31.778..31.785 rows=8 loops=1)
   Group Key: zone
   Batches: 1  Memory Usage: 24kB
   Buffers: shared hit=1646
-  ->  Bitmap Heap Scan on orders  (cost=29.53..10151.10 rows=68832 width=13) (actual time=0.189..12.889 rows=70571 loops=1)
+  ->  Bitmap Heap Scan on orders  (cost=29.84..10151.41 rows=70096 width=13) (actual time=0.160..9.938 rows=70571 loops=1)
         Recheck Cond: ((order_ts >= '2025-10-15 00:00:00'::timestamp without time zone) AND (order_ts < '2025-11-16 00:00:00'::timestamp without time zone))
-        Rows Removed by Index Recheck: 2415
+        Rows Removed by Index Recheck: 2404
         Heap Blocks: lossy=1644
         Buffers: shared hit=1646
-        ->  Bitmap Index Scan on brin_orders_ts  (cost=0.00..12.32 rows=70238 width=0) (actual time=0.082..0.082 rows=16440 loops=1)
+        ->  Bitmap Index Scan on brin_orders_ts  (cost=0.00..12.32 rows=70238 width=0) (actual time=0.076..0.077 rows=16440 loops=1)
               Index Cond: ((order_ts >= '2025-10-15 00:00:00'::timestamp without time zone) AND (order_ts < '2025-11-16 00:00:00'::timestamp without time zone))
               Buffers: shared hit=2
 Planning:
   Buffers: shared hit=1
-Planning Time: 0.142 ms
-Execution Time: 37.654 ms
+Planning Time: 0.123 ms
+Execution Time: 31.902 ms
 ```
 </details>
 
@@ -269,48 +269,48 @@ SELECT zone, count(*), avg(delivery_min - promised_min) FROM orders WHERE delive
 <details><summary>Before</summary>
 
 ```
-Finalize GroupAggregate  (cost=14306.11..14327.73 rows=8 width=47) (actual time=47.515..50.233 rows=8 loops=1)
+Finalize GroupAggregate  (cost=14300.12..14320.49 rows=8 width=47) (actual time=28.682..32.882 rows=8 loops=1)
   Group Key: zone
-  Buffers: shared hit=4013 read=5129
-  ->  Gather Merge  (cost=14306.11..14327.47 rows=16 width=47) (actual time=47.470..50.194 rows=24 loops=1)
+  Buffers: shared hit=9142
+  ->  Gather Merge  (cost=14300.12..14320.23 rows=16 width=47) (actual time=28.662..32.849 rows=24 loops=1)
         Workers Planned: 2
         Workers Launched: 2
-        Buffers: shared hit=4013 read=5129
-        ->  Partial GroupAggregate  (cost=13306.09..13325.60 rows=8 width=47) (actual time=40.568..40.617 rows=8 loops=3)
+        Buffers: shared hit=9142
+        ->  Partial GroupAggregate  (cost=13300.09..13318.36 rows=8 width=47) (actual time=24.271..24.307 rows=8 loops=3)
               Group Key: zone
-              Buffers: shared hit=4013 read=5129
-              ->  Sort  (cost=13306.09..13309.97 rows=1553 width=19) (actual time=40.547..40.555 rows=88 loops=3)
+              Buffers: shared hit=9142
+              ->  Sort  (cost=13300.09..13303.73 rows=1453 width=19) (actual time=24.250..24.257 rows=87 loops=3)
                     Sort Key: zone
-                    Sort Method: quicksort  Memory: 31kB
-                    Buffers: shared hit=4013 read=5129
-                    Worker 0:  Sort Method: quicksort  Memory: 26kB
+                    Sort Method: quicksort  Memory: 30kB
+                    Buffers: shared hit=9142
+                    Worker 0:  Sort Method: quicksort  Memory: 28kB
                     Worker 1:  Sort Method: quicksort  Memory: 28kB
-                    ->  Parallel Seq Scan on orders  (cost=0.00..13223.78 rows=1553 width=19) (actual time=38.038..40.429 rows=88 loops=3)
+                    ->  Parallel Seq Scan on orders  (cost=0.00..13223.78 rows=1453 width=19) (actual time=22.928..24.011 rows=87 loops=3)
                           Filter: ((order_ts >= '2025-12-24 00:00:00'::timestamp without time zone) AND (order_ts < '2025-12-31 00:00:00'::timestamp without time zone) AND (delivery_min > (promised_min + '10'::numeric)))
-                          Rows Removed by Filter: 166143
-                          Buffers: shared hit=3939 read=5129
-Planning Time: 0.164 ms
-Execution Time: 50.273 ms
+                          Rows Removed by Filter: 166144
+                          Buffers: shared hit=9068
+Planning Time: 0.107 ms
+Execution Time: 33.000 ms
 ```
 </details>
 
 <details><summary>After</summary>
 
 ```
-HashAggregate  (cost=7164.38..7164.48 rows=8 width=47) (actual time=0.435..0.441 rows=8 loops=1)
+HashAggregate  (cost=6920.27..6920.37 rows=8 width=47) (actual time=0.400..0.405 rows=8 loops=1)
   Group Key: zone
   Batches: 1  Memory Usage: 24kB
-  Buffers: shared hit=145
-  ->  Bitmap Heap Scan on orders  (cost=101.14..7127.11 rows=3727 width=19) (actual time=0.137..0.277 rows=264 loops=1)
+  Buffers: shared hit=147
+  ->  Bitmap Heap Scan on orders  (cost=97.91..6885.39 rows=3488 width=19) (actual time=0.118..0.271 rows=262 loops=1)
         Recheck Cond: ((order_ts >= '2025-12-24 00:00:00'::timestamp without time zone) AND (order_ts < '2025-12-31 00:00:00'::timestamp without time zone) AND (delivery_min > (promised_min + '10'::numeric)))
-        Heap Blocks: exact=128
-        Buffers: shared hit=145
-        ->  Bitmap Index Scan on idx_orders_late_zone_ts  (cost=0.00..100.21 rows=3727 width=0) (actual time=0.118..0.119 rows=264 loops=1)
+        Heap Blocks: exact=131
+        Buffers: shared hit=147
+        ->  Bitmap Index Scan on idx_orders_late_zone_ts  (cost=0.00..97.04 rows=3488 width=0) (actual time=0.098..0.098 rows=262 loops=1)
               Index Cond: ((order_ts >= '2025-12-24 00:00:00'::timestamp without time zone) AND (order_ts < '2025-12-31 00:00:00'::timestamp without time zone))
-              Buffers: shared hit=17
+              Buffers: shared hit=16
 Planning:
   Buffers: shared hit=1
-Planning Time: 0.115 ms
-Execution Time: 0.464 ms
+Planning Time: 0.119 ms
+Execution Time: 0.511 ms
 ```
 </details>

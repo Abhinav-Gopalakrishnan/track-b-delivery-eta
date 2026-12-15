@@ -43,6 +43,10 @@ SELECT
         PARTITION BY o.rider_id ORDER BY o.order_ts, o.order_id
         ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
     ) END::float8 AS rider_orders_prev,
+    CASE WHEN o.rider_id IS NOT NULL THEN AVG(o.delivery_min) OVER (
+        PARTITION BY o.rider_id ORDER BY o.order_ts
+        RANGE BETWEEN INTERVAL '7 days' PRECEDING AND CURRENT ROW EXCLUDE GROUP
+    ) END::float8 AS rider_avg_delivery_7d,
     CASE WHEN o.restaurant_id IS NOT NULL THEN AVG(o.delivery_min) OVER (
         PARTITION BY o.restaurant_id ORDER BY o.order_ts, o.order_id
         ROWS BETWEEN 50 PRECEDING AND 1 PRECEDING

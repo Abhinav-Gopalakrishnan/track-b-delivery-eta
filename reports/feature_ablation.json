@@ -1,42 +1,49 @@
 {
-  "params_from": "lgbm-c3a5cc250c",
-  "rounds": 242,
+  "params_from": "lgbm-b642e95273",
+  "rounds": 317,
   "festival_rows_in_validation": 36975,
   "results": [
     {
       "features": "order only (no SQL history, no festival flag)",
       "n_features": 13,
-      "valid_mae": 4.177,
-      "festival_mae": 4.868,
-      "normal_mae": 3.746
+      "valid_mae": 4.165,
+      "festival_mae": 4.842,
+      "normal_mae": 3.743
     },
     {
       "features": "+ rider/restaurant/zone history (v1 model)",
-      "n_features": 18,
-      "valid_mae": 4.122,
-      "festival_mae": 4.722,
-      "normal_mae": 3.747
+      "n_features": 19,
+      "valid_mae": 4.115,
+      "festival_mae": 4.71,
+      "normal_mae": 3.744
     },
     {
       "features": "+ festival flag",
-      "n_features": 19,
-      "valid_mae": 4.122,
-      "festival_mae": 4.722,
-      "normal_mae": 3.747
+      "n_features": 20,
+      "valid_mae": 4.115,
+      "festival_mae": 4.71,
+      "normal_mae": 3.744
     },
     {
       "features": "+ recent conditions (city load, zone delay 2-4h ago)",
-      "n_features": 20,
-      "valid_mae": 4.12,
-      "festival_mae": 4.703,
-      "normal_mae": 3.756
+      "n_features": 21,
+      "valid_mae": 4.117,
+      "festival_mae": 4.708,
+      "normal_mae": 3.748
+    },
+    {
+      "features": "all features except 7-day rider average",
+      "n_features": 21,
+      "valid_mae": 4.126,
+      "festival_mae": 4.721,
+      "normal_mae": 3.755
     },
     {
       "features": "all features",
-      "n_features": 21,
-      "valid_mae": 4.12,
-      "festival_mae": 4.703,
-      "normal_mae": 3.756
+      "n_features": 22,
+      "valid_mae": 4.117,
+      "festival_mae": 4.708,
+      "normal_mae": 3.748
     }
   ]
 }

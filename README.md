@@ -63,11 +63,11 @@ Details and troubleshooting: [docs/runbook.md](docs/runbook.md).
    every later step reads the dates from it, and the training code refuses to read the
    holdout window.
 4. **Features in SQL** ([db/features.sql](db/features.sql)). Window functions over earlier
-   orders only: a rider's average over the previous 20 orders, a restaurant's over the
-   previous 50, zone order count and average quoted prep time over the last hour, city-wide
-   orders in the last hour, the zone's average delivery 2-4 hours ago, plus a festival flag,
-   time and distance bands. Tests prove no feature sees its own or a later outcome, and that
-   the API's live lookups equal the training features.
+   orders only: a rider's average over the previous 20 orders and previous 7 days, a
+   restaurant's over the previous 50, zone order count and average quoted prep time over the
+   last hour, city-wide orders in the last hour, the zone's average delivery 2-4 hours ago,
+   plus a festival flag, time and distance bands. Tests prove no feature sees its own or a
+   later outcome, and that the API's live lookups equal the training features.
 5. **Models.** Naive median → Ridge → LightGBM (defaults) → LightGBM tuned by a 10-trial
    random search with early stopping on the validation window; refit on train + validation.
    Two quantile models give a 10th-90th percentile range.
@@ -187,7 +187,7 @@ Team 25: Aakash Raj V, Pullela Surarchitha, Abhinav G.
 | Member | GitHub | Parts owned |
 |---|---|---|
 | Abhinav G | [@Abhinav-Gopalakrishnan](https://github.com/Abhinav-Gopalakrishnan) | Data generation and cleaning, dataset mapping, sealed split, PostgreSQL schema, models and evaluation, rehearsal, Docker, CI, docs |
-| Aakash Raj V | [@Aakash-R1](https://github.com/Aakash-R1) | Data layer: SQL window features (rider 7-day window), indexes and query plans, data model docs |
+| Aakash Raj V | [@Aakash-R1](https://github.com/Aakash-R1) | Data layer: SQL window features (including rider 7-day average), indexes and query plans, data model docs and validation ablation |
 | Pullela Surarchitha | [@surarchithapullela](https://github.com/surarchithapullela) | API and tests: API behaviour tests, batch prediction endpoint, request ids in logs, API reference |
 
 Each member commits from their own GitHub account; the commit history shows who built each change.

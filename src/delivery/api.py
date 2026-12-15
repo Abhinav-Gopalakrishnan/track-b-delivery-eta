@@ -155,6 +155,12 @@ def fetch_history(order_ts: datetime, zone: str, rider_id: int | None,
                 {"rid": rider_id, "ts": order_ts},
             )
             out["rider_orders_prev"] = float(cur.fetchone()[0])
+            cur.execute(
+                """SELECT avg(delivery_min)::float8 FROM orders
+                   WHERE rider_id = %(rid)s AND order_ts >= %(start)s AND order_ts < %(ts)s""",
+                {"rid": rider_id, "start": order_ts - timedelta(days=7), "ts": order_ts},
+            )
+            out["rider_avg_delivery_7d"] = cur.fetchone()[0]
         if restaurant_id is not None:
             cur.execute(
                 """SELECT avg(delivery_min)::float8 FROM (

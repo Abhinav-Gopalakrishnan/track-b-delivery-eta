@@ -30,6 +30,9 @@ SETS = {
     "+ rider/restaurant/zone history (v1 model)": BASE + ORIGINAL_HISTORY,
     "+ festival flag": BASE + ORIGINAL_HISTORY + ["is_festival"],
     "+ recent conditions (city load, zone delay 2-4h ago)": BASE + ORIGINAL_HISTORY + RECENT,
+    "all features except 7-day rider average": [
+        feature for feature in FEATURES if feature != "rider_avg_delivery_7d"
+    ],
     "all features": FEATURES,
 }
 

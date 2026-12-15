@@ -11,12 +11,11 @@ and `make rehearsal` on a fresh clone.
   model was trained (`split_manifest.json`).
 - **Model choice and tuning use the validation window only.** `train.py` refuses to read the
   holdout window, and a test checks that.
-- **No leakage in features.** Rider and restaurant windows end at `1 PRECEDING`; zone and
-  city windows exclude the current order and its same-second peers; zone load uses the
-  *quoted* prep time; the recent-delay feature only averages orders placed 2-4 hours
-  earlier. `tests/test_features.py` checks that changing an order's outcome never changes its
-  own or any earlier order's features, and that the API's live lookups give exactly the
-  same values as the training table.
+- **No leakage in features.** Rider and restaurant row windows end at `1 PRECEDING`; the
+  rider's seven-day `RANGE` window excludes the current timestamp group; zone and city
+  windows also exclude same-second peers. Zone load uses the *quoted* prep time, and the
+  recent-delay feature only averages orders placed 2-4 hours earlier.
+  `tests/test_features.py` checks leakage and API/training parity.
 - **Final model** is refit on train + validation with the tuned settings and 15% more
   boosting rounds.
 - **An untouched check on unseen data.** We looked at the holdout when scoring the first
@@ -29,11 +28,11 @@ and `make rehearsal` on a fresh clone.
 
 | Model | Validation MAE (min) |
 |---|---|
-| Naive: median of the training period (39.5 min) | 12.59 |
-| Ridge regression, one-hot categories, median imputation | 4.76 |
-| LightGBM, default settings, 500 rounds | 4.22 |
-| **LightGBM, tuned (10-trial random search, early stopping)** | **4.12** |
-| LightGBM, tuned, without the SQL history features | 4.18 |
+| Naive: median of the training period | 12.593 |
+| Ridge regression, one-hot categories, median imputation | 4.761 |
+| LightGBM, default settings, 500 rounds | 4.217 |
+| **LightGBM, tuned (10-trial random search, early stopping)** | **4.117** |
+| LightGBM, tuned, without the SQL history features | 4.165 |
 
 - LightGBM beats Ridge by 0.64 minutes because delivery time is not additive: distance
   matters much more for bicycles, and rain hurts more in a jam. Trees capture these
@@ -50,17 +49,20 @@ Same tuned settings, one feature group added at a time. Festival rows are 15-31 
 
 | Features | All | Festival days | Normal days |
 |---|---|---|---|
-| Order only (13 features) | 4.177 | 4.868 | 3.746 |
-| + rider/restaurant/zone history (v1 model) | 4.122 | 4.722 | 3.747 |
-| + festival flag | 4.122 | 4.722 | 3.747 |
-| + recent conditions (city load, zone delay 2-4 h ago) | 4.120 | 4.703 | 3.756 |
-| All 21 features (final) | 4.120 | 4.703 | 3.756 |
+| Order only (13 features) | 4.165 | 4.842 | 3.743 |
+| + rider/restaurant/zone history (including 7-day rider average) | 4.115 | 4.710 | 3.744 |
+| + festival flag | 4.115 | 4.710 | 3.744 |
+| + recent conditions (city load, zone delay 2-4 h ago) | 4.117 | 4.708 | 3.748 |
+| All features except 7-day rider average (21 features) | 4.126 | 4.721 | 3.755 |
+| All features (22 features) | 4.117 | 4.708 | 3.748 |
 
-- **History features help mostly on festival days** (4.87 → 4.72): a busy zone or a slow
+- **History features help mostly on festival days** (4.842 → 4.710): a busy zone or a slow
   restaurant is visible in recent orders before it shows in the order itself.
-- **Recent conditions help festival days a little more** (4.72 → 4.70) and cost normal days
-  slightly (3.747 → 3.756). We kept them because the hidden test set is a festival-season
-  set, so festival accuracy matters more.
+- **The 7-day rider average helps modestly.** With all other features held fixed, adding it
+  changes validation MAE from 4.126 to 4.117 overall, 4.721 to 4.708 on festival days, and
+  3.755 to 3.748 on normal days. This is a small but consistent improvement, so we kept it.
+- **Recent conditions** change festival MAE from 4.710 to 4.708 and normal-day MAE from
+  3.744 to 3.748.
 - **The festival flag shows no effect here, and cannot:** the training window (Jan-Aug) has
   no festival day, so the model cannot learn the flag in this comparison. It is learned in
   the final refit, which includes 15-31 Oct. Its effect is measured on the holdout and the
@@ -70,14 +72,14 @@ Same tuned settings, one feature group added at a time. Festival rows are 15-31 
 
 | Metric | v1 (first scored) | Final |
 |---|---|---|
-| **MAE** | 3.99 min | **3.91 min** |
-| Naive baseline MAE (training median) | 12.08 min | 12.08 min (**68% lower** with the model) |
+| **MAE** | 3.99 min | **3.897 min** |
+| Naive baseline MAE (training median) | 12.08 min | 12.081 min |
 | Median absolute error | 3.08 | 2.99 |
-| 90th percentile absolute error | 7.94 | 7.79 |
-| Orders within ±5 / ±10 minutes | 71.9% / 95.2% | 73.1% / 95.4% |
-| Orders 10+ minutes later than predicted | 2.9% | 3.1% |
-| Mean signed error (prediction − actual) | +0.43 | +0.13 |
-| p10-p90 range covers the real time | (no range) | 79.6% (target 80%), mean width 11.8 min |
+| 90th percentile absolute error | 7.94 | 7.77 |
+| Orders within ±5 / ±10 minutes | 71.9% / 95.2% | 73.23% / 95.4% |
+| Orders 10+ minutes later than predicted | 2.9% | 3.04% |
+| Mean signed error (prediction − actual) | +0.43 | +0.096 |
+| p10-p90 range covers the real time | (no range) | 79.25% (target 80%), mean width 11.58 min |
 
 ## Rehearsal on unseen data (`reports/rehearsal/`)
 
@@ -160,7 +162,7 @@ them, so the product answer is the likely range, not a better point estimate.
 ### Cold start
 
 The holdout has no new riders (all had 50+ earlier orders), so we simulated one: rider and
-restaurant history hidden for every holdout order. MAE is 3.909 against 3.908 with history:
+restaurant history hidden for every holdout order. MAE is 3.898 against 3.897 with history:
 rider skill is mostly visible through `rider_rating` in this data. Real new riders may
 differ; the API answers for them either way (`history_source: partial`).
 

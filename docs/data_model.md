@@ -6,7 +6,8 @@ The system's queries are relational and analytical:
 
 - training reads a date range of orders and needs window functions per rider, restaurant
   and zone (`AVG ... OVER (PARTITION BY rider_id ORDER BY order_ts ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING)`)
-- the API reads "the latest N orders of one rider before time T", a classic composite-index lookup
+- the API reads recent rider history, including a seven-day average before time T, through a
+  composite-index lookup
 - CHECK constraints and a foreign key protect data quality at load time
 
 PostgreSQL does all three, including declarative partitioning and BRIN indexes. A document
@@ -69,15 +70,23 @@ below); see [`query_plans.md`](query_plans.md).
 
 | Index | Query it serves | Evidence |
 |---|---|---|
-| `idx_orders_rider_ts (rider_id, order_ts DESC) INCLUDE (delivery_min)` | API: rider's last 20 orders, and their count | Seq Scan, 9,140 pages, 36 ms → Index Only Scan, 4 pages, 0.04 ms |
-| `idx_orders_restaurant_ts (restaurant_id, order_ts DESC) INCLUDE (delivery_min)` | API: restaurant's last 50 orders | Seq Scan, 33 ms → Index Only Scan, 5 pages, 0.06 ms |
-| `idx_orders_zone_ts (zone, order_ts) INCLUDE (prep_time_min, delivery_min)` | API: zone load in the last hour, zone delay 2-4 hours ago | Seq Scan, 24 ms → Index Only Scan, 5 pages, 0.03 ms |
-| `brin_orders_ts USING brin (order_ts)` | training extract, reports by date range, city load in the last hour | 9,084 → 1,646 pages for the festival range; index is 24 kB |
-| `idx_orders_late_zone_ts (zone, order_ts) WHERE delivery_min > promised_min + 10` | ops: late orders by zone (kickoff change) | Seq Scan, 9,142 pages, 50 ms → Bitmap Index Scan, 145 pages, 0.46 ms; index is 144 kB |
+| `idx_orders_rider_ts (rider_id, order_ts DESC) INCLUDE (delivery_min)` | API: rider's last 20 orders, count, and previous-7-day average | Last-20 lookup: Seq Scan, 9,140 buffers, 23.53 ms → Index Only Scan, 4 buffers, 0.14 ms. Seven-day lookup: Index Only Scan, 7 buffers, 0.23 ms |
+| `idx_orders_restaurant_ts (restaurant_id, order_ts DESC) INCLUDE (delivery_min)` | API: restaurant's last 50 orders | Seq Scan, 9,140 buffers, 25.85 ms → Index Only Scan, 5 buffers, 0.13 ms |
+| `idx_orders_zone_ts (zone, order_ts) INCLUDE (prep_time_min, delivery_min)` | API: zone load in the last hour, zone delay 2-4 hours ago | Seq Scan, 9,068 buffers, 21.29 ms → Index Only Scan, 5 buffers, 0.12 ms |
+| `brin_orders_ts USING brin (order_ts)` | training extract, reports by date range, city load in the last hour | 9,084 → 1,646 buffers for the festival range; index is 24 kB; 31.99 → 31.90 ms |
+| `idx_orders_late_zone_ts (zone, order_ts) WHERE delivery_min > promised_min + 10` | ops: late orders by zone (kickoff change) | Seq Scan, 9,142 buffers, 33.00 ms → Bitmap Index Scan, 147 buffers, 0.51 ms; index is 136 kB |
 
 `INCLUDE` makes the first three *covering*: the query is answered from the index alone
 without visiting the table. `DESC` on `order_ts` matches `ORDER BY order_ts DESC LIMIT n`, so
-Postgres reads the first n entries and stops.
+Postgres reads the first n entries and stops. The seven-day rider query also bounds
+`order_ts` on the same composite index, so it needs no additional index.
+
+The training feature is
+`AVG(delivery_min) OVER (PARTITION BY rider_id ORDER BY order_ts RANGE BETWEEN INTERVAL '7 days' PRECEDING AND CURRENT ROW EXCLUDE GROUP)`.
+`EXCLUDE GROUP` removes the current order and same-timestamp peers; the API uses the matching
+bound range `order_ts >= T - 7 days AND order_ts < T`. In the plan run, that API query used
+an `Index Only Scan` on `idx_orders_rider_ts` (rider 859, 17 matching rows, 7 buffers,
+0.23 ms). No index change was needed.
 
 **Honest note on BRIN.** For the festival query the time does not improve (about 38 ms
 either way) because the range is 14% of the table and the aggregation dominates. The win is
@@ -87,7 +96,7 @@ time order; the kickoff backfill (an UPDATE of 98,000 rows, see below) moved row
 that order, which is why it reads 1,646 pages rather than ~900 before the backfill. In
 production `promised_min` is written when the order is inserted, so this would not happen.
 
-**Cost of indexes.** The three covering B-trees take ~95 MB next to a 71 MB table and slow
+**Cost of indexes.** The three covering B-trees take ~94.5 MB next to a 70.8 MB table and slow
 down inserts. That is acceptable because every one of them is on the API's request path.
 
 Full plans: [`query_plans.md`](query_plans.md) (regenerate with `python -m delivery.cli plans`).
