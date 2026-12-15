@@ -175,6 +175,6 @@ Team 25: Aakash Raj V, Pullela Surarchitha, Abhinav G.
 |---|---|---|
 | Abhinav G | [@Abhinav-Gopalakrishnan](https://github.com/Abhinav-Gopalakrishnan) | Everything in this repository: data generation and cleaning, dataset mapping, sealed split, PostgreSQL schema, SQL features, indexes, partitioning, migration, models and evaluation, rehearsal, API, tests, Docker, CI, docs |
 | Aakash Raj V | | |
-| Pullela Surarchitha | | |
+| Pullela Surarchitha | [@surarchithapullela](https://github.com/surarchithapullela) | |
 
 The commit history shows who committed each change.
