@@ -1,0 +1,38 @@
+{
+  "description": "Example for a common public food-delivery layout: text ids, separate date and time columns, coordinates instead of distance, prep time from order and pickup times, values like 'conditions Sunny' and '(min) 24'. Copy this file and change the names to match the organiser's files.",
+  "columns": {
+    "order_id": "ID",
+    "order_date": "Order_Date",
+    "order_time": "Time_Orderd",
+    "rider_id": "Delivery_person_ID",
+    "zone": "City",
+    "rider_rating": "Delivery_person_Ratings",
+    "active_orders": "multiple_deliveries",
+    "weather": "Weatherconditions",
+    "traffic": "Road_traffic_density",
+    "vehicle_type": "Type_of_vehicle",
+    "is_festival": "Festival",
+    "delivery_min": "Time_taken(min)"
+  },
+  "dayfirst": true,
+  "distance_from": {
+    "lat1": "Restaurant_latitude", "lon1": "Restaurant_longitude",
+    "lat2": "Delivery_location_latitude", "lon2": "Delivery_location_longitude"
+  },
+  "prep_from": {"start_time": "Time_Orderd", "ready_time": "Time_Order_picked"},
+  "id_from": {"restaurant_id": ["Restaurant_latitude", "Restaurant_longitude"]},
+  "value_map": {
+    "weather": {
+      "conditions Sunny": "sunny", "conditions Cloudy": "cloudy", "conditions Fog": "fog",
+      "conditions Stormy": "stormy", "conditions Sandstorms": "sandstorms", "conditions Windy": "windy"
+    },
+    "traffic": {"Low": "low", "Medium": "medium", "High": "high", "Jam": "jam"},
+    "vehicle_type": {"motorcycle": "motorcycle", "scooter": "scooter", "electric_scooter": "electric_scooter", "bicycle": "bicycle"}
+  },
+  "allowed": {
+    "weather": ["sunny", "cloudy", "fog", "stormy", "sandstorms", "windy"],
+    "traffic": ["low", "medium", "high", "jam"],
+    "vehicle_type": ["motorcycle", "scooter", "electric_scooter", "bicycle"]
+  },
+  "predictions": {"id_column": "ID", "value_column": "Time_taken(min)", "file": "test_predictions.csv"}
+}

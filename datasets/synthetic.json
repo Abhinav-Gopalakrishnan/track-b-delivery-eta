@@ -1,0 +1,25 @@
+{
+  "description": "The seeded synthetic data made by src/delivery/generate.py. Column names already match.",
+  "columns": {
+    "order_id": "order_id",
+    "order_ts": "order_ts",
+    "rider_id": "rider_id",
+    "restaurant_id": "restaurant_id",
+    "zone": "zone",
+    "distance_km": "distance_km",
+    "prep_time_min": "prep_time_min",
+    "weather": "weather",
+    "traffic": "traffic",
+    "rider_rating": "rider_rating",
+    "active_orders": "active_orders",
+    "vehicle_type": "vehicle_type",
+    "delivery_min": "delivery_min"
+  },
+  "festival_from_calendar": true,
+  "allowed": {
+    "weather": ["sunny", "cloudy", "rainy", "stormy", "foggy"],
+    "traffic": ["low", "medium", "high", "jam"],
+    "vehicle_type": ["bicycle", "scooter", "motorcycle", "ev_scooter"]
+  },
+  "predictions": {"id_column": "order_id", "value_column": "predicted_delivery_min", "file": "test_predictions.csv"}
+}
