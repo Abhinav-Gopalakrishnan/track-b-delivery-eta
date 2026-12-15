@@ -17,7 +17,7 @@ from delivery.config import CATEGORICAL, FEATURES, settings
 from delivery.evaluate import load_model
 from delivery.features import to_model_frame
 from delivery.logs import get_logger
-from delivery.train import load_period
+from delivery.train import load_period, windows
 
 log = get_logger(__name__)
 
@@ -32,9 +32,9 @@ BUCKETS = {
 
 def main(sample: int = 20000) -> dict:
     booster, meta = load_model()
-    valid = load_period(settings.valid_start, settings.test_start)
+    valid = load_period(*windows())
     valid = valid.sample(min(sample, len(valid)), random_state=settings.seed)
-    x = to_model_frame(valid)
+    x = to_model_frame(valid, meta["categories"])
     contrib = booster.predict(x, pred_contrib=True)
     shap = pd.DataFrame(contrib[:, :-1], columns=FEATURES, index=x.index)
     base = float(contrib[0, -1])
@@ -42,12 +42,12 @@ def main(sample: int = 20000) -> dict:
     importance = shap.abs().mean().sort_values(ascending=False).round(3)
     effects: dict[str, dict[str, float]] = {}
     for col in ["traffic", "weather", "vehicle_type", "zone", "distance_km", "prep_time_min",
-                "active_orders", "rider_rating", "hour", "is_peak"]:
+                "active_orders", "rider_rating", "hour", "is_peak", "is_festival"]:
         key = x[col].astype(object).fillna("(missing)") if col in CATEGORICAL else x[col]
         if col in BUCKETS:
             key = pd.cut(x[col], BUCKETS[col]).astype(str).replace("nan", "(missing)")
         effects[col] = shap[col].groupby(key, observed=True).mean().round(2).to_dict()
-        effects[col] = {str(k): float(v) for k, v in effects[col].items()}
+        effects[col] = {str(k): float(v) for k, v in effects[col].items() if pd.notna(v)}
 
     out = {
         "model_version": meta["model_version"],
