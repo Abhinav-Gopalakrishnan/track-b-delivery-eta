@@ -1,6 +1,6 @@
 """One entry point for every pipeline step.
 
-    python -m delivery.cli all        # data -> db -> train -> evaluate -> explain -> plans
+    python -m delivery.cli all        # data -> db -> train -> evaluate -> migrate -> explain -> plans
     python -m delivery.cli score      # score the committed predictions file (what judges run)
     python -m delivery.cli serve      # start the API on :8000
 """
@@ -54,6 +54,12 @@ def step_score() -> None:
     print(json.dumps(score(preds, labels, meta["naive_median_min"]), indent=2))
 
 
+def step_migrate() -> None:
+    from delivery import migrate
+
+    migrate.main()
+
+
 def step_explain() -> None:
     from delivery import explain
 
@@ -78,11 +84,12 @@ STEPS = {
     "train": step_train,
     "evaluate": step_evaluate,
     "score": step_score,
+    "migrate": step_migrate,
     "explain": step_explain,
     "plans": step_plans,
     "serve": step_serve,
 }
-ALL = ["data", "db", "train", "evaluate", "explain", "plans"]
+ALL = ["data", "db", "train", "evaluate", "migrate", "explain", "plans"]
 
 
 def main(argv: list[str] | None = None) -> int:
