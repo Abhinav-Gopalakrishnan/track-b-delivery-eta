@@ -44,3 +44,9 @@ jobs:
           python -m delivery.cli score
           python -m delivery.cli migrate
           python -m delivery.cli plans
+      - name: Hackathon-day rehearsal on unseen data in another file layout (small)
+        env:
+          N_ORDERS: "30000"
+          N_TRIALS: "2"
+          WORK: /tmp/rehearsal
+        run: bash scripts/rehearsal.sh
