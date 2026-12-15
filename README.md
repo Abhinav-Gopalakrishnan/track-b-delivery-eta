@@ -145,6 +145,19 @@ constraints and a foreign key guarding quality. Full rationale: [docs/data_model
 - **Live features:** served by the indexed queries above (about 28 ms per prediction);
   materialized view and Redis trade-offs in [docs/architecture.md](docs/architecture.md).
 
+## Documentation
+
+| Doc | What it covers |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | components, data flow, key decisions, how live features are served |
+| [docs/data_model.md](docs/data_model.md) | store choice, schema, constraints, index and partition rationale, kickoff migration |
+| [docs/api.md](docs/api.md) | API reference: `/health`, `/version`, `/model`, `/predict` |
+| [docs/evaluation.md](docs/evaluation.md) | validation setup, model comparison, ablation, holdout, rehearsal, error analysis |
+| [docs/runbook.md](docs/runbook.md) | set up, run, test, deploy, troubleshoot |
+| [docs/limitations.md](docs/limitations.md) | known limitations |
+| [docs/query_plans.md](docs/query_plans.md) | EXPLAIN ANALYZE before/after for every index and partition pruning |
+| [docs/ops_recommendations.md](docs/ops_recommendations.md) | one page for the operations team |
+
 ## Repository map
 
 | Path | What |
@@ -154,7 +167,7 @@ constraints and a foreign key guarding quality. Full rationale: [docs/data_model
 | `db/` | schema, indexes, feature SQL, partitioning, migrations |
 | `tests/` | data, mapping, split, SQL leakage, train/serve parity, migration and API tests |
 | `predictions/holdout_predictions.csv` | sealed holdout predictions: `order_id, predicted_delivery_min, p10, p90` |
-| `predictions/test_predictions.csv` | written by `make predict-file` for the organiser's test file (template columns) |
+| `predictions/test_predictions.csv` | one predicted delivery time per order for the sealed test set: `order_id, predicted_delivery_min` (on the day, `make predict-file` rewrites it for the organiser's test file in their template columns) |
 | `reports/` | metrics, model comparison, ablation, error slices, drivers, query plans, rehearsal (generated) |
 | `scripts/rehearsal.sh` | the whole hackathon day on unseen data |
 | `docs/` | architecture, data model, API, evaluation, runbook, limitations, query plans, ops note |
