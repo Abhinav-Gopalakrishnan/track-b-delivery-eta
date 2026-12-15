@@ -7,7 +7,7 @@ The system's queries are relational and analytical:
 - training reads a date range of orders and needs window functions per rider, restaurant
   and zone (`AVG ... OVER (PARTITION BY rider_id ORDER BY order_ts ROWS BETWEEN 20 PRECEDING AND 1 PRECEDING)`)
 - the API reads "the latest N orders of one rider before time T", a classic composite-index lookup
-- foreign keys and CHECK constraints protect data quality at load time
+- CHECK constraints and a foreign key protect data quality at load time
 
 PostgreSQL does all three, including declarative partitioning and BRIN indexes. A document
 store (MongoDB) would make the window features awkward, and nothing here is document-shaped.
@@ -18,65 +18,76 @@ concurrent API lookups as well.
 ## Tables
 
 ```
-zones (zone PK, congestion_factor)
-   ▲            ▲
-restaurants (restaurant_id PK, zone FK)        riders (rider_id PK, home_zone FK, vehicle_type CHECK)
-   ▲                                              ▲
-orders (order_id PK, order_ts, restaurant_id FK, rider_id FK, zone FK, distance_km, prep_time_min,
-        weather, traffic, rider_rating, active_orders, delivery_min)
+zones (zone PK)                         lookup of valid zones, filled from the data
+   ▲
+orders (order_id PK, order_ts, rider_id, restaurant_id, zone FK, distance_km, prep_time_min,
+        weather, traffic, rider_rating, active_orders, vehicle_type, is_festival, delivery_min,
+        promised_min*)                  * added by the kickoff migration
 
 order_features  (derived: one row per order, model inputs + target; rebuilt by features.sql)
 ```
 
-**Split versus one wide table.** Vehicle type is a fact about the rider and zone is a fact
-about the restaurant, so each is stored once and protected by a foreign key (an order
-cannot reference a rider that does not exist). Per-order values that change over time stay
-on the order: `rider_rating` is a snapshot at order time, `traffic` and `weather` are
-conditions at order time. The ML code never joins by hand: it reads `order_features`,
-which is wide.
+**One wide orders table, not rider and restaurant tables.** The brief asks us to decide
+this. Every field the model uses is a fact about the order at the moment it was placed:
+traffic and weather then, the rider's rating then, the vehicle used for that trip. The data
+has no attributes of riders or restaurants, only their ids. Tables that hold nothing but ids
+would add joins and protect nothing, and a foreign key to them would reject the first order
+of every new rider, so `rider_id` and `restaurant_id` are plain columns with indexes for the
+queries that use them. If the data later brings rider attributes (age, home zone), a
+`riders` table becomes worth adding.
 
-## Constraints (all in `db/schema.sql`)
+**Zones are a lookup table** because a zone is a closed list that the API and reports group
+by: the foreign key stops a misspelt zone (`Old town` vs `old_town`) from creating a new
+group silently. The loader fills `zones` from the distinct zones in the data, after
+normalising spelling (`Old Town ` → `old_town`), so it works for any city.
+
+The ML code never joins by hand: it reads `order_features`, which is wide.
+
+## Constraints (`db/schema.sql` and `load.py`)
 
 | Column | Constraint | Why |
 |---|---|---|
+| `order_ts` | NOT NULL | every feature depends on time |
+| `zone` | NOT NULL, FK to `zones`, `zones.zone` matches `^[a-z0-9_]+$` | no misspelt or empty zones |
 | `distance_km` | NOT NULL, `> 0 AND <= 50` | negative and absurd distances were found in raw data |
-| `delivery_min` | `BETWEEN 5 AND 240`, nullable | NULL = order still in flight; impossible values rejected |
+| `delivery_min` | `BETWEEN 5 AND 240`, nullable | NULL = in flight or unlabelled test order; impossible values rejected |
 | `prep_time_min` | `BETWEEN 1 AND 120`, nullable | quoted prep time; sometimes missing |
-| `weather`, `traffic`, `vehicle_type` | CHECK against allowed values | catches spelling variants that slipped through cleaning |
+| `weather`, `traffic`, `vehicle_type` | `CHECK (col IN (...))`, nullable | allowed values come from the dataset config; `load.py` adds them as `chk_orders_<col>` with bound literals |
 | `rider_rating` | `BETWEEN 1 AND 5`, nullable | |
-| `active_orders` | NOT NULL, `BETWEEN 0 AND 10` | |
-| `rider_id`, `restaurant_id`, `zone` | foreign keys | no orphan orders |
+| `active_orders` | `BETWEEN 0 AND 10`, nullable | |
+| `is_festival` | `IN (0, 1)`, nullable | NULL when the data has no flag and no calendar applies |
+| `rider_id`, `restaurant_id` | `> 0`, nullable | some datasets have no restaurant id |
 
-We used CHECK on text columns rather than ENUM types: adding a new allowed value (for
-example a new zone or vehicle) is then a single `ALTER TABLE ... DROP/ADD CONSTRAINT`, which
-helps with the kickoff "data-layer change" requirement.
+We used CHECK on text columns rather than ENUM types: adding a new allowed value is then a
+single `ALTER TABLE ... DROP/ADD CONSTRAINT`, and the allowed lists live in one place (the
+dataset config) for cleaning, the database and the API.
 
 ## Indexes: each one backs a query
 
-Numbers are from the final pipeline run (after the kickoff migration below); see
-[`query_plans.md`](query_plans.md).
+Numbers are from the final pipeline run on a fresh clone (after the kickoff migration
+below); see [`query_plans.md`](query_plans.md).
 
 | Index | Query it serves | Evidence |
 |---|---|---|
-| `idx_orders_rider_ts (rider_id, order_ts DESC) INCLUDE (delivery_min)` | API: rider's last 20 orders | Seq Scan, 7,510 pages, 24 ms → Index Only Scan, 5 pages, 0.03 ms |
-| `idx_orders_restaurant_ts (restaurant_id, order_ts DESC) INCLUDE (delivery_min)` | API: restaurant's last 50 orders | Seq Scan, 21 ms → Index Only Scan, 4 pages, 0.04 ms |
-| `idx_orders_zone_ts (zone, order_ts) INCLUDE (prep_time_min)` | API: zone load in the last hour | Seq Scan, 21 ms → Index Only Scan, 5 pages, 0.03 ms |
-| `brin_orders_ts USING brin (order_ts)` | training extract / reports by date range | 7,452 → 1,422 pages for the festival range; index is 24 kB |
-| `idx_orders_late_zone_ts (zone, order_ts) WHERE delivery_min > promised_min + 10` | ops: late orders by zone (kickoff change) | Seq Scan, 7,512 pages, 29 ms → Bitmap Index Scan, 130 pages, 0.33 ms; index is 136 kB |
+| `idx_orders_rider_ts (rider_id, order_ts DESC) INCLUDE (delivery_min)` | API: rider's last 20 orders, and their count | Seq Scan, 9,140 pages, 36 ms → Index Only Scan, 4 pages, 0.04 ms |
+| `idx_orders_restaurant_ts (restaurant_id, order_ts DESC) INCLUDE (delivery_min)` | API: restaurant's last 50 orders | Seq Scan, 33 ms → Index Only Scan, 5 pages, 0.06 ms |
+| `idx_orders_zone_ts (zone, order_ts) INCLUDE (prep_time_min, delivery_min)` | API: zone load in the last hour, zone delay 2-4 hours ago | Seq Scan, 24 ms → Index Only Scan, 5 pages, 0.03 ms |
+| `brin_orders_ts USING brin (order_ts)` | training extract, reports by date range, city load in the last hour | 9,084 → 1,646 pages for the festival range; index is 24 kB |
+| `idx_orders_late_zone_ts (zone, order_ts) WHERE delivery_min > promised_min + 10` | ops: late orders by zone (kickoff change) | Seq Scan, 9,142 pages, 50 ms → Bitmap Index Scan, 145 pages, 0.46 ms; index is 144 kB |
 
 `INCLUDE` makes the first three *covering*: the query is answered from the index alone
 without visiting the table. `DESC` on `order_ts` matches `ORDER BY order_ts DESC LIMIT n`, so
 Postgres reads the first n entries and stops.
 
-**Honest note on BRIN.** For the festival query the time only drops from ~28 ms to ~21 ms
-because the range is 14% of the table and the aggregation dominates. The real win is reading
-5x fewer pages with an index of 24 kB (a B-tree on the same column is ~11 MB). BRIN works
-because rows are inserted in time order. Before the kickoff backfill it skipped even more
-(898 pages instead of 1,422): the UPDATE moved 98,000 rows to new places in the table, which
-blurred the time order. In production `promised_min` is written when the order is inserted,
-so this would not happen.
+**Honest note on BRIN.** For the festival query the time does not improve (about 38 ms
+either way) because the range is 14% of the table and the aggregation dominates. The win is
+reading 5.5x fewer pages with an index of 24 kB (a B-tree on the same column is ~11 MB), which
+matters more when the table no longer fits in memory. BRIN works because rows are inserted in
+time order; the kickoff backfill (an UPDATE of 98,000 rows, see below) moved rows and blurred
+that order, which is why it reads 1,646 pages rather than ~900 before the backfill. In
+production `promised_min` is written when the order is inserted, so this would not happen.
 
-**Cost of indexes.** The three covering B-trees take ~88 MB next to a 58 MB table and slow
+**Cost of indexes.** The three covering B-trees take ~95 MB next to a 71 MB table and slow
 down inserts. That is acceptable because every one of them is on the API's request path.
 
 Full plans: [`query_plans.md`](query_plans.md) (regenerate with `python -m delivery.cli plans`).
@@ -110,19 +121,21 @@ an operations dashboard.
    Adding a nullable column with no default only changes the catalog in PostgreSQL: no table
    rewrite and no long lock. Existing rows get NULL.
 2. One **partial** index, `(zone, order_ts) WHERE delivery_min > promised_min + 10`. It holds
-   only the 2.9% of promised orders that ran late (2,808 of 98,062), so it is 136 kB, against
+   only the 3.0% of promised orders that ran late (2,971 of 98,062), so it is 144 kB, against
    ~28 MB for a full index on the same columns.
-3. Backfill: the sealed-test predictions become `promised_min` for Nov-Dec, the ETA the app
-   would have shown. The backfill skips unchanged rows and vacuums afterwards, so running it
+3. Backfill: the holdout predictions (`predictions/holdout_predictions.csv`) become
+   `promised_min` for Nov-Dec, the ETA the app would have shown. The backfill skips unchanged rows and vacuums afterwards, so running it
    twice changes nothing.
 
 **What did not change:** `schema.sql`, `features.sql`, the model, the API and every existing
-index. The new query went from a 29 ms sequential scan to 0.33 ms. Tests in
+index. The new query went from a 50 ms sequential scan to 0.46 ms. Tests in
 `tests/test_migrate.py` check the migration is safe to run twice, keeps old rows, enforces
 the new CHECK and creates the partial index.
 
 **The cost:** the one-time UPDATE grew the table and blurred BRIN's time order (see above).
 That is a backfill cost, not a cost of the design.
 
-Other changes follow the same pattern: a new category value means swapping one CHECK
-constraint, and a new model feature means one column in `features.sql` and `config.FEATURES`.
+Other changes follow the same pattern: a new category value is one line in the dataset
+config (the CHECK constraint is rebuilt from it on load), a new source column is one line in
+its `columns` map, and a new model feature is one window in `features.sql` plus its name in
+`config.FEATURES` (and the same lookup in `api.py`; the parity test catches a mismatch).
