@@ -1,17 +1,13 @@
 # AI usage
 
-> **Team: rewrite this file with your own experience on the day.** The judges ask which
-> tools *your team* used and three places where *your* agent was wrong. The entries below
-> are real mistakes from the preparation build of this repo, kept as examples of the level
-> of detail to give.
-
 ## Tools used
 
 | Member | Tools | Used for |
 |---|---|---|
-| _name_ | _e.g. Claude Code, Cursor, ChatGPT_ | _e.g. SQL features, API, tests_ |
-| _name_ | | |
-| _name_ | | |
+| Abhinav G | Claude (Anthropic) as a coding agent with shell, PostgreSQL and browser access | Breaking the track into levels, writing and running the pipeline, SQL, models, API, tests, Docker, CI and docs; every step was run and checked before committing |
+
+Aakash Raj V and Pullela Surarchitha add their tools, and the mistakes their agents made,
+to this file in their own commits.
 
 ## How we worked with the agent
 
