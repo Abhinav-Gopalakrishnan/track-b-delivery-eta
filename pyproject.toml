@@ -23,3 +23,7 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+# CSV fixture rows are data; wrapping them would change the data.
+"tests/test_dataset.py" = ["E501"]
