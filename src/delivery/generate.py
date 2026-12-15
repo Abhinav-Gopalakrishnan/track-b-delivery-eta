@@ -232,12 +232,13 @@ def _inject_mess(df: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
 
 
 def write_raw(frames: dict[str, pd.DataFrame]) -> None:
+    """Only the orders export is written: like real data, rider skill and restaurant
+    settings stay hidden inside the generator."""
     raw = settings.data_dir / "raw"
     raw.mkdir(parents=True, exist_ok=True)
-    for name, frame in frames.items():
-        path = raw / f"{name}.csv"
-        frame.to_csv(path, index=False)
-        log.info("wrote %s (%d rows)", path, len(frame))
+    path = raw / "orders.csv"
+    frames["orders"].to_csv(path, index=False)
+    log.info("wrote %s (%d rows)", path, len(frames["orders"]))
 
 
 def main() -> None:
