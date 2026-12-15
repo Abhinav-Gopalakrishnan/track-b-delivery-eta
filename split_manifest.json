@@ -1,0 +1,14 @@
+{
+  "seed": 42,
+  "n_orders_requested": 500000,
+  "rule": "time-based: train < valid_start <= valid < test_start <= test",
+  "valid_start": "2025-09-01",
+  "test_start": "2025-11-01",
+  "counts": {
+    "train": 304449,
+    "test": 98062,
+    "valid": 96182
+  },
+  "test_share": 0.1966,
+  "test_ids_sha256": "7daf49977a117944dd9211863b89494c1d2cbba4cc225812fca2b6111aa23689"
+}
