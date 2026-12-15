@@ -42,3 +42,5 @@ jobs:
           python -m delivery.cli train
           python -m delivery.cli evaluate
           python -m delivery.cli score
+          python -m delivery.cli migrate
+          python -m delivery.cli plans
