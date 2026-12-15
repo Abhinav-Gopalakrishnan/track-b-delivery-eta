@@ -35,6 +35,7 @@ generate.py ──► data/raw/*.csv ──► clean.py ──► data/clean/ord
 | `features.py` | Python versions of the order-time features (used by the API) |
 | `train.py` | compares models on the validation window, tunes LightGBM, saves the final model |
 | `evaluate.py` | predicts the sealed test window, scores it, breaks errors down by slice |
+| `migrate.py` | applies `db/migrations/*.sql` (kickoff data-layer change) and backfills it |
 | `explain.py` | SHAP-based drivers of delivery time |
 | `query_plans.py` | evidence for every index and for partition pruning |
 | `api.py` | HTTP API with `/health`, `/version`, `/predict`, `/docs` |
