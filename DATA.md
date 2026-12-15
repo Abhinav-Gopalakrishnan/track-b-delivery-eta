@@ -7,14 +7,15 @@ customer, rider, restaurant or order data is used, and no external dataset is do
 there is no licence to follow. Running `python -m delivery.cli data` recreates every file
 byte for byte (same `SEED` and `N_ORDERS` give the same output).
 
+The pipeline is not tied to this data: any CSV layout is read through a dataset config
+(`datasets/README.md`). `make rehearsal` proves it on a second synthetic year (seed 7) written
+in a different layout; see "Rehearsal data" below.
+
 ## Size
 
 | File | Rows | In git? |
 |---|---|---|
 | `data/raw/orders.csv` | 500,500 (500,000 orders + 500 injected duplicates) | no, regenerated |
-| `data/raw/riders.csv` | 1,515 | no |
-| `data/raw/restaurants.csv` | 400 | no |
-| `data/raw/zones.csv` | 8 | no |
 | `data/clean/orders.csv` | 498,693 | no |
 | `data/clean/rejected_orders.csv` | 1,807, each with a reason | no |
 | `data/sealed/test_labels.csv` | 98,062 | no |
@@ -34,7 +35,8 @@ byte for byte (same `SEED` and `N_ORDERS` give the same output).
 | `traffic` | low, medium, high, jam | yes |
 | `rider_rating` | rider's rating at order time (1-5) | yes |
 | `active_orders` | orders the rider is already carrying | yes |
-| `vehicle_type` | bicycle, scooter, motorcycle, ev_scooter (fixed per rider) | yes |
+| `vehicle_type` | bicycle, scooter, motorcycle, ev_scooter (each rider keeps one vehicle) | yes |
+| `is_festival` | 1 inside the festival season (15 Oct to 15 Nov), from the calendar | yes, a calendar is known in advance |
 | `delivery_min` | **target**: minutes from order to delivery | no, it is the outcome |
 
 ## Relationships we built in (assumptions)
@@ -89,7 +91,7 @@ seed are in the first commit). The split is by time, never random:
 |---|---|---|---|
 | train | 2025-01-01 to 2025-08-31 | 304,449 | fitting models |
 | valid | 2025-09-01 to 2025-10-31 | 96,182 | choosing and tuning models |
-| **test (sealed)** | 2025-11-01 to 2025-12-31 | 98,062 (19.7%) | final score only, once |
+| **holdout (sealed)** | 2025-11-01 to 2025-12-31 | 98,062 (19.7%) | final score only |
 
 The test window is the latest period, so every score is "predicting the future". It
 contains the second half of the festival season (1-15 Nov), which is the shifted slice for
@@ -103,10 +105,27 @@ order ids so anyone can check the test set did not change.
   relationships we chose. They are not a promise about a real city.
 - **One city, one year.** One festival season only, so the model sees just 17 days of
   festival behaviour (15-31 Oct) before the test window.
-- **No festival or holiday flag** is stored as a field. The model can only see the festival
-  through its side effects (longer quoted prep, more traffic, busier zones).
+- **The festival flag comes from a calendar** we set (15 Oct to 15 Nov). Real festivals move
+  each year; on the day, use the organiser's flag if the data has one.
 - **No cold-start riders in the test window.** Every rider has more than 50 earlier orders by
   November, so the test score says nothing about brand-new riders.
 - Traffic and weather are labels given at order time; in reality they would come from a
   traffic API and a weather API, with their own errors.
 - Delivery times are clipped to 8-180 minutes in generation; real extremes can be wider.
+
+## Rehearsal data
+
+`python -m delivery.rehearsal <dir> 7` builds a second synthetic year with seed 7 (never used
+for any modelling decision) and writes it the way public food-delivery datasets often look:
+text ids (`0x0001a2 `, `RID00042 `), day-first dates and separate time columns, restaurant
+and customer coordinates instead of a distance, pickup time instead of prep time,
+`conditions Sunny`-style weather, `High `-style traffic with trailing spaces, a `Yes`/`No`
+festival column and `(min) 24` labels rounded to whole minutes. Two weather values are
+renamed in this layout (rainy → `conditions Windy`); only the labels change, not the data.
+
+| File | Rows | Labels |
+|---|---|---|
+| `history.csv` | 402,122 (orders before 2025-11-01) | yes |
+| `test.csv` | 98,378 (Nov-Dec 2025, incl. the second half of the festival) | removed |
+| `test_labels.csv` | 98,378 | exact times, used only by `score-file` |
+
