@@ -1,23 +1,29 @@
 # Evaluation and error analysis
 
-All numbers come from the committed reports (`reports/*.json`, `reports/error_slices.csv`),
-produced by `make all` with `SEED=42`, `N_ORDERS=500000`, `N_TRIALS=10`.
+All numbers come from the committed reports (`reports/*.json`, `reports/error_slices.csv`,
+`reports/rehearsal/`), produced by `make all` (`SEED=42`, `N_ORDERS=500000`, `N_TRIALS=10`)
+and `make rehearsal` on a fresh clone.
 
 ## Validation setup
 
 - **Split by time, never at random.** Train Jan-Aug 2025, validation Sep-Oct 2025, sealed
-  test Nov-Dec 2025 (19.7% of rows). The test window was split off and hashed before any
+  holdout Nov-Dec 2025 (19.7% of rows). The holdout was split off and hashed before any
   model was trained (`split_manifest.json`).
-- **Model choice and tuning use the validation window only.** The test set is scored once,
-  by `make evaluate`, after the model is final.
-- **No leakage in features.** Every history feature looks only at earlier orders: rider and
-  restaurant windows end at `1 PRECEDING`, zone windows exclude the current order and its
-  same-second peers. Zone features use the *quoted* prep time, never the delivery time of
-  orders that may still be on the road. `tests/test_features.py` checks that changing an
-  order's outcome never changes its own or any earlier order's features, and that the API's
-  live lookups give exactly the same values as the training table.
+- **Model choice and tuning use the validation window only.** `train.py` refuses to read the
+  holdout window, and a test checks that.
+- **No leakage in features.** Rider and restaurant windows end at `1 PRECEDING`; zone and
+  city windows exclude the current order and its same-second peers; zone load uses the
+  *quoted* prep time; the recent-delay feature only averages orders placed 2-4 hours
+  earlier. `tests/test_features.py` checks that changing an order's outcome never changes its
+  own or any earlier order's features, and that the API's live lookups give exactly the
+  same values as the training table.
 - **Final model** is refit on train + validation with the tuned settings and 15% more
-  boosting rounds (more data supports a few more rounds).
+  boosting rounds.
+- **An untouched check on unseen data.** We looked at the holdout when scoring the first
+  version (v1) and changed the features because of what we saw there (see "What changed
+  after v1"). To keep one number that no decision depended on, `make rehearsal` runs the
+  whole pipeline on a second synthetic year (seed 7) in a different file layout, predicts an
+  unlabelled test file, and scores it once.
 
 ## Model comparison (validation window, Sep-Oct 2025)
 
@@ -25,107 +31,149 @@ produced by `make all` with `SEED=42`, `N_ORDERS=500000`, `N_TRIALS=10`.
 |---|---|
 | Naive: median of the training period (39.5 min) | 12.59 |
 | Ridge regression, one-hot categories, median imputation | 4.76 |
-| LightGBM, default settings, 500 rounds | 4.18 |
+| LightGBM, default settings, 500 rounds | 4.22 |
 | **LightGBM, tuned (10-trial random search, early stopping)** | **4.12** |
-| LightGBM, tuned, without the 5 SQL history features | 4.18 |
+| LightGBM, tuned, without the SQL history features | 4.18 |
 
 - LightGBM beats Ridge by 0.64 minutes because delivery time is not additive: distance
   matters much more for bicycles, and rain hurts more in a jam. Trees capture these
   interactions; a linear model cannot.
-- Tuning adds little over the defaults (4.18 → 4.12). The data is the limit, not the settings.
-- Surprisingly, the L1 objective (which targets the median, and MAE is a median-type metric)
-  was **worse** than plain L2 (best L1 trial 4.23 vs best L2 trial 4.12; see
-  `reports/model_comparison.json`). Our reading: the 3% random incidents make the target
-  right-skewed, and L1 trees learn more slowly on it within early-stopping limits.
-- **The SQL history features help only a little (0.05 min).** Most of what they encode is
-  already in the order itself (quoted prep time, traffic). The rider history mostly
-  recovers hidden rider skill, which `rider_rating` already partly reveals.
+- Tuning adds 0.10 minutes over the defaults. The data is the limit, not the settings.
+- The L1 objective (which targets the median) was **worse** than plain L2 (best L1 trial
+  4.25 vs 4.12; see `reports/model_comparison.json`). Our reading: the random incidents make
+  the target right-skewed, and L1 trees learn more slowly on it within early-stopping limits.
 
-## Sealed test result (Nov-Dec 2025, 98,062 orders, scored once)
+## Feature ablation (validation window only, `reports/feature_ablation.json`)
+
+Same tuned settings, one feature group added at a time. Festival rows are 15-31 Oct
+(36,975 orders).
+
+| Features | All | Festival days | Normal days |
+|---|---|---|---|
+| Order only (13 features) | 4.177 | 4.868 | 3.746 |
+| + rider/restaurant/zone history (v1 model) | 4.122 | 4.722 | 3.747 |
+| + festival flag | 4.122 | 4.722 | 3.747 |
+| + recent conditions (city load, zone delay 2-4 h ago) | 4.120 | 4.703 | 3.756 |
+| All 21 features (final) | 4.120 | 4.703 | 3.756 |
+
+- **History features help mostly on festival days** (4.87 → 4.72): a busy zone or a slow
+  restaurant is visible in recent orders before it shows in the order itself.
+- **Recent conditions help festival days a little more** (4.72 → 4.70) and cost normal days
+  slightly (3.747 → 3.756). We kept them because the hidden test set is a festival-season
+  set, so festival accuracy matters more.
+- **The festival flag shows no effect here, and cannot:** the training window (Jan-Aug) has
+  no festival day, so the model cannot learn the flag in this comparison. It is learned in
+  the final refit, which includes 15-31 Oct. Its effect is measured on the holdout and the
+  rehearsal below.
+
+## Sealed holdout result (Nov-Dec 2025, 98,062 orders)
+
+| Metric | v1 (first scored) | Final |
+|---|---|---|
+| **MAE** | 3.99 min | **3.91 min** |
+| Naive baseline MAE (training median) | 12.08 min | 12.08 min (**68% lower** with the model) |
+| Median absolute error | 3.08 | 2.99 |
+| 90th percentile absolute error | 7.94 | 7.79 |
+| Orders within ±5 / ±10 minutes | 71.9% / 95.2% | 73.1% / 95.4% |
+| Orders 10+ minutes later than predicted | 2.9% | 3.1% |
+| Mean signed error (prediction − actual) | +0.43 | +0.13 |
+| p10-p90 range covers the real time | (no range) | 79.6% (target 80%), mean width 11.8 min |
+
+## Rehearsal on unseen data (`reports/rehearsal/`)
+
+A different synthetic year (seed 7), in a different file layout, run through exactly the
+commands for hackathon day (`check`, `ingest`, `db`, `train`, `evaluate`, `predict-file`,
+`score-file`) with `SPLIT_MODE=auto` and `datasets/example_kaggle_style.json`. No decision
+was made after seeing these numbers.
 
 | Metric | Value |
 |---|---|
-| **MAE** | **3.99 min** |
-| Naive baseline MAE (training median) | 12.08 min (**67% lower** with the model) |
-| Median absolute error | 3.08 min |
-| 90th percentile absolute error | 7.94 min |
-| Orders within ±5 minutes | 71.9% |
-| Orders 10+ minutes later than predicted | 2.9% |
-| Mean signed error (prediction − actual) | +0.43 min (slight over-prediction) |
+| Unlabelled test file (Nov-Dec, includes festival days): MAE | **3.99 min** (98,495 label rows; 95 impossible labels skipped) |
+| Test rows with a prediction | 98,378 of 98,378 (106 predicted without history) |
+| Test orders within ±5 minutes | 72.5% |
+| Its own holdout (auto split, mid-Sep to Oct): MAE | 4.24 min (naive 14.08) |
+| p10-p90 range coverage on that holdout | 74.5% (target 80%) |
+| Time for the 17:00 step (`predict-file`, 98,000 rows) | under 1 minute |
 
-Test MAE (3.99) is slightly better than validation MAE (4.12). That is expected rather than
-suspicious: the final model saw two more months of data, and Nov-Dec has no monsoon storms,
-which are the hardest weather to predict.
+The test-file score is a fair "first look" number for hackathon day. It is slightly harder
+than our holdout setting: test outcomes are unknown, so history features of test orders
+only see orders delivered before the test period.
 
-## Error analysis
+## What changed after v1, and why
 
-### 1. Festival season (the kickoff "shifted" slice)
+v1 over-predicted by **1.3 minutes in the week after the festival**, fading to 0.4 by
+December. SHAP showed why: a rider's last 20 orders and a restaurant's last 50 still held slow
+festival deliveries, so history features added about +1.0 minute that week. Fixes:
 
-| Period in the test window | Orders | MAE | Bias |
+1. a **festival flag** (`is_festival`, from the organiser's column if the data has one, else
+   from a calendar), so the model can separate "everyone was slow last week" from "this rider
+   is slow";
+2. **recent conditions**: city-wide orders in the last hour and the zone's average delivery
+   time 2-4 hours ago, which follow a shift up and back down within hours.
+
+After the change, bias in the post-festival week fell from +1.33 to **+0.35** minutes, and
+holdout MAE from 3.99 to 3.91. Because this change was prompted by the holdout, we treat the
+rehearsal above as the clean confirmation.
+
+| Week starting | MAE | Bias (min) |
+|---|---|---|
+| 3 Nov (festival) | 4.19 | +0.22 |
+| 10 Nov (festival) | 4.20 | +0.22 |
+| 17 Nov (first week after) | 3.79 | +0.35 (v1: +1.33) |
+| 24 Nov | 3.73 | +0.20 |
+| 1 Dec | 3.73 | +0.12 |
+| 15 Dec | 3.71 | 0.00 |
+
+## Error analysis (final model, holdout)
+
+### Festival season (the kickoff "shifted" slice)
+
+| Period | Orders | MAE | Bias |
 |---|---|---|---|
-| Festival (1-15 Nov) | 33,596 | 4.22 | −0.06 |
-| Normal (16 Nov - 31 Dec) | 64,466 | 3.87 | +0.68 |
+| Festival (1-15 Nov) | 33,596 | 4.21 | +0.19 |
+| Normal (16 Nov - 31 Dec) | 64,466 | 3.75 | +0.09 |
 
-The festival is 9% harder (more traffic, longer real prep times than quoted). The model has
-**no festival flag**; it only sees the festival through its side effects (busier zones,
-longer quoted prep times, more jams). It learned those from 17 festival days in October.
+Festival days stay 12% harder: more jams, and kitchens run behind their quoted prep times in
+a way no input fully shows.
 
-### 2. The post-festival hangover (a real failure we found)
+### Where errors are largest
 
-Bias by week shows that the model **over-predicts by 1.3 minutes in the week right after the
-festival**, fading to ~0.4 by December:
-
-| Week | Bias (min) | Contribution of the 5 history features (min) |
+| Slice | MAE | vs overall 3.91 |
 |---|---|---|
-| 17-23 Nov | +1.33 | +1.01 |
-| 24-30 Nov | +0.83 | +0.42 |
-| 1-7 Dec | +0.64 | +0.22 |
-| 8-14 Dec | +0.37 | +0.12 |
+| Traffic missing in the input | 5.40 | +38%: traffic is the third most important feature |
+| Rider carrying 4 orders | 4.91 | stacking time varies a lot per stop |
+| Rider carrying 3 orders | 4.61 | |
+| Some input missing (weather/traffic/rating/prep) | 4.35 | |
+| Distance 7 km+ | 4.32 | more road = more variance |
+| Traffic jam | 4.26 | |
+| Dinner hours 18-22 | 4.04 | |
+| Low traffic | 3.62 | easiest |
+| Fog (night orders) | 3.47 | night roads are empty |
 
-The SHAP contributions explain it: a rider's "last 20 orders" and a restaurant's "last 50
-orders" still contain slow festival deliveries for a week or two after the festival ends,
-so they push predictions up. **History windows carry the past forward; when conditions
-change suddenly, they lag.** Fixes we would try next: a time-bounded window (last 7 days
-instead of last N orders), or a festival/holiday calendar feature so the model can separate
-"this rider is slow" from "everyone was slow last week".
+### The worst errors are unpredictable incidents
 
-### 3. Where errors are largest
+1.5% of holdout orders are off by more than 15 minutes, and **all 200 worst errors are
+late deliveries**, by 55 minutes on average. They match the random incidents built into the
+data (3% of orders: a flat tyre or a wrong address). Nothing known at order time predicts
+them, so the product answer is the likely range, not a better point estimate.
 
-| Slice | MAE | vs overall 3.99 |
-|---|---|---|
-| Traffic missing in the input | 5.60 | +40%: traffic is the third most important feature |
-| Rider carrying 4 orders | 4.95 | stacking time varies a lot per stop |
-| Rider carrying 3 orders | 4.68 | |
-| Some input missing (weather/traffic/rating/prep) | 4.45 | |
-| Distance 7 km+ | 4.38 | more road = more variance |
-| Traffic jam | 4.32 | |
-| Dinner hours 18-22 | 4.12 | |
-| Low traffic | 3.69 | easiest |
-| Fog (night orders) | 3.46 | night roads are empty |
+### Cold start
 
-### 4. The worst errors are unpredictable incidents
+The holdout has no new riders (all had 50+ earlier orders), so we simulated one: rider and
+restaurant history hidden for every holdout order. MAE is 3.909 against 3.908 with history:
+rider skill is mostly visible through `rider_rating` in this data. Real new riders may
+differ; the API answers for them either way (`history_source: partial`).
 
-1.5% of test orders are off by more than 15 minutes, and 92% of those are **under**-predictions
-(the order arrived much later than predicted). All 200 worst errors are under-predictions,
-by 55 minutes on average. These match the random incidents built into the data (3% of
-orders, a flat tyre or wrong address). Nothing known at order time can predict them, so no
-model will. The right product response is not a better point estimate but a *range*
-(see `ops_recommendations.md`).
+### What we did not see (honest gaps)
 
-### 5. What we did not see (honest gaps)
-
-- **Cold start:** every rider in the test window had 50+ earlier orders, so we have no
-  evidence on new riders. The API returns a prediction for them (missing history is
-  handled), but we have not measured its quality.
-- **Weather:** no storms fall in Nov-Dec, so storm performance is only checked in
-  validation.
+- **Weather:** no storms fall in Nov-Dec, so storm performance is only checked in validation.
 - **Synthetic data:** the model is recovering relationships we designed. Real data would
-  have messier labels (riders marking orders delivered late or early) and errors in the
-  traffic and weather inputs.
+  have messier labels and errors in the traffic and weather inputs.
 
 ## How to reproduce
 
 ```bash
-make data && make db && make train && make evaluate   # or: make all
-make score                                           # re-score the committed predictions
+make all          # data -> db -> train -> evaluate -> migrate -> explain -> ablation -> plans
+make score        # re-score the committed holdout predictions
+make rehearsal    # the unseen-data dry run (set DATABASE_URL to an empty database first)
 ```
