@@ -52,6 +52,21 @@ def test_predict_returns_plausible_minutes_and_uses_fallback_when_db_down(client
     assert body["history_source"] == "fallback"
 
 
+def test_predict_returns_a_range_around_the_estimate(client):
+    body = client.post("/predict", json=ORDER).json()
+    low, high = body["likely_range_minutes"]
+    assert low <= body["predicted_minutes"] <= high
+
+
+def test_model_endpoint_lists_allowed_values(client):
+    body = client.get("/model").json()
+    assert "central" in body["categories"]["zone"] and body["model_version"] == "test-tiny"
+
+
+def test_zone_spelling_is_normalised(client):
+    assert client.post("/predict", json={**ORDER, "zone": " Old Town "}).status_code == 200
+
+
 def test_predict_accepts_missing_optional_fields(client):
     minimal = {"distance_km": 2.5, "vehicle_type": "bicycle", "zone": "north"}
     assert client.post("/predict", json=minimal).status_code == 200
