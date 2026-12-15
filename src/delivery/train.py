@@ -1,11 +1,13 @@
 """Train and compare models on the dev period only (train + validation).
 
-Models compared on the validation window (Sep-Oct 2025, never seen in training):
+The split dates come from split_manifest.json (written by split.py before any modelling).
+Models compared on the validation window, which is never seen in training:
   1. naive baseline: median delivery time of the training period
   2. Ridge regression with one-hot categories and median imputation
   3. LightGBM, tuned with a small random search and early stopping
 
-The winner is refit on train + validation and saved to models/.
+The winner is refit on train + validation and saved to models/, together with two
+quantile models (10th and 90th percentile) that give the API a likely range.
 """
 
 from __future__ import annotations
@@ -24,10 +26,11 @@ from sklearn.metrics import mean_absolute_error
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from delivery.config import CATEGORICAL, FEATURES, HISTORY_FEATURES, ROOT, TARGET, settings
+from delivery.config import CATEGORICAL, FEATURES, HISTORY_FEATURES, TARGET, settings
 from delivery.db import read_frame
-from delivery.features import to_model_frame
+from delivery.features import learn_categories, to_model_frame
 from delivery.logs import get_logger
+from delivery.split import load_manifest
 
 log = get_logger(__name__)
 
@@ -39,10 +42,18 @@ DEV_QUERY = f"""
 """
 
 
-def load_period(start: str, end: str) -> pd.DataFrame:
-    if end > settings.test_start:
+QUANTILES = {"p10": 0.1, "p90": 0.9}
+
+
+def windows() -> tuple[str, str]:
+    manifest = load_manifest()
+    return manifest["valid_start"], manifest["test_start"]
+
+
+def load_period(start: str | None, end: str) -> pd.DataFrame:
+    if end > windows()[1]:
         raise ValueError("training code must never read the sealed test window")
-    df = read_frame(DEV_QUERY, {"start": start, "end": end})
+    df = read_frame(DEV_QUERY, {"start": start or "1900-01-01", "end": end})
     df["order_ts"] = pd.to_datetime(df["order_ts"])
     return df
 
@@ -99,15 +110,25 @@ def tune_lightgbm(x_tr, y_tr, x_va, y_va, n_trials: int, seed: int) -> tuple[dic
     return best[0], best[1], best[2], trials
 
 
+def fit_quantiles(params: dict, rounds: int, x, y) -> dict[str, lgb.Booster]:
+    out = {}
+    for name, alpha in QUANTILES.items():
+        q_params = {**params, "objective": "quantile", "alpha": alpha, "metric": "quantile"}
+        out[name] = lgb.train(q_params, lgb.Dataset(x, y, categorical_feature=CATEGORICAL), num_boost_round=rounds)
+    return out
+
+
 def main(n_trials: int | None = None) -> dict:
     n_trials = n_trials or int(__import__("os").environ.get("N_TRIALS", "10"))
-    train = load_period(settings.data_start, settings.valid_start)
-    valid = load_period(settings.valid_start, settings.test_start)
-    assert train["order_ts"].max() < pd.Timestamp(settings.valid_start) <= valid["order_ts"].min()
-    log.info("train rows=%d valid rows=%d", len(train), len(valid))
+    valid_start, test_start = windows()
+    train = load_period(None, valid_start)
+    valid = load_period(valid_start, test_start)
+    assert train["order_ts"].max() < pd.Timestamp(valid_start) <= valid["order_ts"].min()
+    log.info("train rows=%d valid rows=%d (valid from %s)", len(train), len(valid), valid_start)
 
-    x_tr, y_tr = to_model_frame(train), train[TARGET].to_numpy()
-    x_va, y_va = to_model_frame(valid), valid[TARGET].to_numpy()
+    categories = learn_categories(train)
+    x_tr, y_tr = to_model_frame(train, categories), train[TARGET].to_numpy()
+    x_va, y_va = to_model_frame(valid, categories), valid[TARGET].to_numpy()
 
     results = []
     naive = float(np.median(y_tr))
@@ -139,35 +160,55 @@ def main(n_trials: int | None = None) -> dict:
         r["valid_mae"] = round(float(r["valid_mae"]), 3)
         log.info("%-45s valid MAE %.3f", r["model"], r["valid_mae"])
 
+    # Range check on validation: quantile models fit on train only, judged on validation.
+    q_valid = fit_quantiles(params, best_iter, x_tr, y_tr)
+    lo, hi = q_valid["p10"].predict(x_va), q_valid["p90"].predict(x_va)
+    interval = {
+        "target_coverage": 0.8,
+        "valid_coverage": round(float(((y_va >= lo) & (y_va <= hi)).mean()), 4),
+        "valid_mean_width_min": round(float(np.mean(hi - lo)), 2),
+    }
+    log.info("p10-p90 range on validation: coverage %.1f%%, mean width %.1f min",
+             interval["valid_coverage"] * 100, interval["valid_mean_width_min"])
+
     # Refit the winner on train + validation with a few more rounds for the extra data.
     full = pd.concat([x_tr, x_va])
     y_full = np.concatenate([y_tr, y_va])
     final_rounds = int(best_iter * 1.15)
     final = lgb.train(params, lgb.Dataset(full, y_full, categorical_feature=CATEGORICAL),
                       num_boost_round=final_rounds)
+    q_final = fit_quantiles(params, final_rounds, full, y_full)
 
     settings.model_dir.mkdir(parents=True, exist_ok=True)
-    manifest = json.loads((ROOT / "split_manifest.json").read_text())
+    manifest = load_manifest()
     fingerprint = json.dumps({k: str(v) for k, v in params.items()}, sort_keys=True) + manifest["test_ids_sha256"]
     version = "lgbm-" + hashlib.sha256(fingerprint.encode()).hexdigest()[:10]
     final.save_model(str(settings.model_dir / "model.txt"))
+    for name, booster in q_final.items():
+        booster.save_model(str(settings.model_dir / f"model_{name}.txt"))
     metadata = {
         "model_version": version,
         "trained_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "dataset": manifest.get("dataset"),
         "features": FEATURES,
         "categorical": CATEGORICAL,
+        "categories": categories,
         "params": {k: (v.item() if hasattr(v, "item") else v) for k, v in params.items()},
         "num_boost_round": final_rounds,
-        "train_window": [settings.data_start, settings.test_start],
+        "train_window": [str(train["order_ts"].min()), test_start],
+        "valid_start": valid_start,
         "naive_median_min": naive,
         # Used by the API when a live feature cannot be fetched.
-        "fallback_values": {c: float(np.nanmedian(full[c])) for c in HISTORY_FEATURES},
+        "fallback_values": {
+            c: (None if full[c].isna().all() else float(np.nanmedian(full[c]))) for c in HISTORY_FEATURES
+        },
+        "interval": interval,
         "comparison": results,
     }
     (settings.model_dir / "metadata.json").write_text(json.dumps(metadata, indent=2))
     settings.reports_dir.mkdir(parents=True, exist_ok=True)
     (settings.reports_dir / "model_comparison.json").write_text(
-        json.dumps({"results": results, "tuning_trials": trials}, indent=2, default=str)
+        json.dumps({"results": results, "interval": interval, "tuning_trials": trials}, indent=2, default=str)
     )
     log.info("saved model %s (%d rounds)", version, final_rounds)
     return metadata
