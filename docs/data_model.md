@@ -53,25 +53,31 @@ helps with the kickoff "data-layer change" requirement.
 
 ## Indexes: each one backs a query
 
+Numbers are from the final pipeline run (after the kickoff migration below); see
+[`query_plans.md`](query_plans.md).
+
 | Index | Query it serves | Evidence |
 |---|---|---|
-| `idx_orders_rider_ts (rider_id, order_ts DESC) INCLUDE (delivery_min)` | API: rider's last 20 orders | Seq Scan, ~6,200 pages → Index Only Scan, 5 pages |
-| `idx_orders_restaurant_ts (restaurant_id, order_ts DESC) INCLUDE (delivery_min)` | API: restaurant's last 50 orders | Seq Scan → Index Only Scan, 4 pages |
-| `idx_orders_zone_ts (zone, order_ts) INCLUDE (prep_time_min)` | API: zone load in the last hour | Seq Scan → Index Only Scan, 5 pages |
-| `brin_orders_ts USING brin (order_ts)` | training extract / reports by date range | 6,192 → 898 pages for the festival range; index is 24 kB |
+| `idx_orders_rider_ts (rider_id, order_ts DESC) INCLUDE (delivery_min)` | API: rider's last 20 orders | Seq Scan, 7,510 pages, 24 ms → Index Only Scan, 5 pages, 0.03 ms |
+| `idx_orders_restaurant_ts (restaurant_id, order_ts DESC) INCLUDE (delivery_min)` | API: restaurant's last 50 orders | Seq Scan, 21 ms → Index Only Scan, 4 pages, 0.04 ms |
+| `idx_orders_zone_ts (zone, order_ts) INCLUDE (prep_time_min)` | API: zone load in the last hour | Seq Scan, 21 ms → Index Only Scan, 5 pages, 0.03 ms |
+| `brin_orders_ts USING brin (order_ts)` | training extract / reports by date range | 7,452 → 1,422 pages for the festival range; index is 24 kB |
+| `idx_orders_late_zone_ts (zone, order_ts) WHERE delivery_min > promised_min + 10` | ops: late orders by zone (kickoff change) | Seq Scan, 7,512 pages, 29 ms → Bitmap Index Scan, 130 pages, 0.33 ms; index is 136 kB |
 
 `INCLUDE` makes the first three *covering*: the query is answered from the index alone
 without visiting the table. `DESC` on `order_ts` matches `ORDER BY order_ts DESC LIMIT n`, so
 Postgres reads the first n entries and stops.
 
-**Honest note on BRIN.** For the festival query the time only drops from ~21 ms to ~17 ms
+**Honest note on BRIN.** For the festival query the time only drops from ~28 ms to ~21 ms
 because the range is 14% of the table and the aggregation dominates. The real win is reading
-7x fewer pages with an index of 24 kB (a B-tree on the same column would be ~11 MB). BRIN
-works because rows are inserted in time order; if orders were loaded out of order, it would
-stop being useful.
+5x fewer pages with an index of 24 kB (a B-tree on the same column is ~11 MB). BRIN works
+because rows are inserted in time order. Before the kickoff backfill it skipped even more
+(898 pages instead of 1,422): the UPDATE moved 98,000 rows to new places in the table, which
+blurred the time order. In production `promised_min` is written when the order is inserted,
+so this would not happen.
 
-**Cost of indexes.** The three B-trees take ~59 MB next to a 48 MB table and slow down
-inserts. That is acceptable because every one of them is on the API's request path.
+**Cost of indexes.** The three covering B-trees take ~88 MB next to a 58 MB table and slow
+down inserts. That is acceptable because every one of them is on the API's request path.
 
 Full plans: [`query_plans.md`](query_plans.md) (regenerate with `python -m delivery.cli plans`).
 
@@ -92,11 +98,31 @@ default partition.
 - At 500,000 rows one table is still fine; partitioning starts to pay off once months hold
   millions of rows. We kept the main pipeline unpartitioned and show the design separately.
 
-## Data-layer change at kickoff: how the schema adapts
+## Data-layer change at kickoff (implemented)
 
-- **New field** (for example `customer_tip` or `is_festival`): `ALTER TABLE orders ADD COLUMN`
-  (nullable, no rewrite in PostgreSQL), add it to `features.sql` and `config.FEATURES`.
-- **New query pattern** (for example "orders by restaurant in the last hour"): the existing
-  `idx_orders_restaurant_ts` already serves it; otherwise add one index and capture its plan
-  with `query_plans.py`.
-- **New category value**: swap the CHECK constraint (see above).
+**The change:** store the ETA promised to the customer (`promised_min`) and support a new
+query pattern, "orders that arrived 10+ minutes later than promised, by zone and time", for
+an operations dashboard.
+
+**How it was applied** (`db/migrations/001_promised_eta.sql`, run by `make migrate`):
+
+1. `ALTER TABLE orders ADD COLUMN promised_min NUMERIC(5,1) CHECK (BETWEEN 5 AND 240)`.
+   Adding a nullable column with no default only changes the catalog in PostgreSQL: no table
+   rewrite and no long lock. Existing rows get NULL.
+2. One **partial** index, `(zone, order_ts) WHERE delivery_min > promised_min + 10`. It holds
+   only the 2.9% of promised orders that ran late (2,808 of 98,062), so it is 136 kB, against
+   ~28 MB for a full index on the same columns.
+3. Backfill: the sealed-test predictions become `promised_min` for Nov-Dec, the ETA the app
+   would have shown. The backfill skips unchanged rows and vacuums afterwards, so running it
+   twice changes nothing.
+
+**What did not change:** `schema.sql`, `features.sql`, the model, the API and every existing
+index. The new query went from a 29 ms sequential scan to 0.33 ms. Tests in
+`tests/test_migrate.py` check the migration is safe to run twice, keeps old rows, enforces
+the new CHECK and creates the partial index.
+
+**The cost:** the one-time UPDATE grew the table and blurred BRIN's time order (see above).
+That is a backfill cost, not a cost of the design.
+
+Other changes follow the same pattern: a new category value means swapping one CHECK
+constraint, and a new model feature means one column in `features.sql` and `config.FEATURES`.
