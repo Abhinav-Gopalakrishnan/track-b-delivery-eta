@@ -23,7 +23,7 @@ Without Docker for the app (Python 3.11+, PostgreSQL running, `DATABASE_URL` set
 
 ```bash
 make setup && make all && make serve
-make test                       # 37 tests
+make test                       # 40 tests
 ```
 
 Then open http://localhost:8000/docs. Details and troubleshooting: [docs/runbook.md](docs/runbook.md).
@@ -87,13 +87,18 @@ keys and CHECK constraints guarding quality. Full rationale: [docs/data_model.md
 
 | Index | Query | Before → after |
 |---|---|---|
-| `(rider_id, order_ts DESC) INCLUDE (delivery_min)` | API: rider's last 20 orders | Seq Scan 6,248 pages, 17 ms → Index Only Scan 5 pages, 0.03 ms |
+| `(rider_id, order_ts DESC) INCLUDE (delivery_min)` | API: rider's last 20 orders | Seq Scan 7,510 pages, 24 ms → Index Only Scan 5 pages, 0.03 ms |
 | `(restaurant_id, order_ts DESC) INCLUDE (delivery_min)` | API: restaurant's last 50 | Seq Scan → Index Only Scan, 4 pages |
 | `(zone, order_ts) INCLUDE (prep_time_min)` | API: zone load in the last hour | Seq Scan → Index Only Scan, 5 pages |
-| BRIN `(order_ts)` | date-range extracts | 6,192 → 898 pages; 24 kB index |
+| BRIN `(order_ts)` | date-range extracts | 7,452 → 1,422 pages; 24 kB index |
+| Partial `(zone, order_ts) WHERE delivery_min > promised_min + 10` | late orders by zone (kickoff change) | Seq Scan 29 ms → Bitmap Index Scan 0.33 ms; 136 kB index |
 
 - **Partitioning (stretch):** monthly range partitions in [db/partitioning.sql](db/partitioning.sql);
   the festival query scans **2 of 13** partitions. Old months are archived with `DETACH PARTITION`.
+- **Kickoff data-layer change:** a new `promised_min` field and a new "late orders by zone"
+  query, added by one migration ([db/migrations/001_promised_eta.sql](db/migrations/001_promised_eta.sql))
+  with one partial index. No table rewrite, and no change to the schema file, features, model
+  or API. Details in [docs/data_model.md](docs/data_model.md#data-layer-change-at-kickoff-implemented).
 - **Live features:** served by the indexed queries above; materialized view and Redis
   trade-offs in [docs/architecture.md](docs/architecture.md).
 
@@ -102,8 +107,8 @@ keys and CHECK constraints guarding quality. Full rationale: [docs/data_model.md
 | Path | What |
 |---|---|
 | `src/delivery/` | pipeline code and API ([architecture](docs/architecture.md)) |
-| `db/` | schema, indexes, feature SQL, partitioning |
-| `tests/` | data, split, SQL leakage, train/serve parity and API tests |
+| `db/` | schema, indexes, feature SQL, partitioning, migrations |
+| `tests/` | data, split, SQL leakage, train/serve parity, migration and API tests |
 | `predictions/test_predictions.csv` | sealed test predictions: `order_id, predicted_delivery_min` |
 | `reports/` | metrics, model comparison, error slices, drivers, query plans (generated) |
 | `docs/` | architecture, data model, API, evaluation, runbook, limitations, query plans, ops note |
@@ -117,10 +122,8 @@ cold-start riders in the test set; point estimate only (no range); no API auth. 
 
 ## Who built what
 
-Team 25, 3 members.
+Team 25. The whole solution was built by Abhinav G.
 
 | Member | GitHub | Parts |
 |---|---|---|
-| Abhinav G | [@Abhinav-Gopalakrishnan](https://github.com/Abhinav-Gopalakrishnan) | _fill in_ |
-| _name_ | _@handle_ | _e.g. schema, SQL features, indexes, query plans_ |
-| _name_ | _@handle_ | _e.g. models, evaluation, API, docs_ |
+| Abhinav G | [@Abhinav-Gopalakrishnan](https://github.com/Abhinav-Gopalakrishnan) | Everything: data generation and cleaning, sealed split, PostgreSQL schema, SQL features, indexes, partitioning, migration, models and evaluation, API, tests, Docker, CI, docs |
