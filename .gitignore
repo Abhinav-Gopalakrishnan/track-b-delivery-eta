@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+# Large or regenerated files: scripts recreate them.
+data/
+models/
+# Committed on purpose: predictions/test_predictions.csv, reports/*.json, split_manifest.json
