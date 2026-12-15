@@ -1,0 +1,95 @@
+{
+  "model_version": "lgbm-ae705db226",
+  "base_minutes": 41.39,
+  "sample_size": 20000,
+  "importance_mean_abs_minutes": {
+    "distance_km": 5.479,
+    "prep_time_min": 5.35,
+    "traffic": 4.091,
+    "active_orders": 2.873,
+    "vehicle_type": 1.797,
+    "distance_band": 1.061,
+    "rider_rating": 0.939,
+    "restaurant_avg_delivery_prev50": 0.871,
+    "weather": 0.752,
+    "zone": 0.619,
+    "is_peak": 0.265,
+    "rider_avg_delivery_prev20": 0.264,
+    "rider_orders_prev": 0.241,
+    "zone_avg_prep_last_hour": 0.148,
+    "zone_orders_last_hour": 0.084,
+    "hour": 0.066,
+    "dow": 0.024,
+    "is_weekend": 0.003
+  },
+  "effect_minutes_by_level": {
+    "traffic": {
+      "(missing)": 0.44,
+      "high": 1.54,
+      "jam": 9.16,
+      "low": -4.2,
+      "medium": -2.45
+    },
+    "weather": {
+      "(missing)": 0.15,
+      "cloudy": -0.21,
+      "rainy": 3.12,
+      "sunny": -0.67
+    },
+    "vehicle_type": {
+      "bicycle": 8.73,
+      "ev_scooter": 1.13,
+      "motorcycle": -2.28,
+      "scooter": -0.14
+    },
+    "zone": {
+      "central": -0.33,
+      "east": -0.36,
+      "industrial": 1.67,
+      "north": -0.38,
+      "old_town": 1.54,
+      "south": -0.53,
+      "suburb": 0.62,
+      "west": -0.38
+    },
+    "distance_km": {
+      "(0, 2]": -7.32,
+      "(10, 25]": 31.52,
+      "(2, 4]": -2.15,
+      "(4, 7]": 5.21,
+      "(7, 10]": 14.65
+    },
+    "prep_time_min": {
+      "(0.0, 10.0]": -9.32,
+      "(10.0, 15.0]": -5.67,
+      "(15.0, 20.0]": -1.38,
+      "(20.0, 30.0]": 5.1,
+      "(30.0, 61.0]": 13.38
+    },
+    "active_orders": {
+      "(-1, 0]": -3.02,
+      "(0, 1]": 0.44,
+      "(1, 2]": 4.0,
+      "(2, 4]": 8.54
+    },
+    "rider_rating": {
+      "(0.0, 3.8]": 1.27,
+      "(3.8, 4.0]": 0.04,
+      "(4.0, 4.2]": -0.48,
+      "(4.2, 4.4]": -0.89,
+      "(4.4, 5.01]": -1.63
+    },
+    "hour": {
+      "(-1, 5]": 0.04,
+      "(10, 14]": -0.01,
+      "(14, 17]": -0.02,
+      "(17, 22]": 0.03,
+      "(22, 23]": -0.11,
+      "(5, 10]": 0.02
+    },
+    "is_peak": {
+      "0.0": -0.24,
+      "1.0": 0.29
+    }
+  }
+}
